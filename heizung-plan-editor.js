@@ -209,6 +209,15 @@ class HeizungPlanEditor extends HTMLElement {
           <button class="save">Speichern</button>
         </div>
       </div>`;
+    const onKey = (ev) => {
+      if (ev.key !== "Escape") return;
+      if (!backdrop.isConnected) { document.removeEventListener("keydown", onKey, true); return; }
+      ev.stopPropagation();
+      ev.preventDefault();
+      backdrop.remove();
+      document.removeEventListener("keydown", onKey, true);
+    };
+    document.addEventListener("keydown", onKey, true);
     backdrop.querySelector(".cancel").addEventListener("click", () => backdrop.remove());
     backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) backdrop.remove(); });
     if (!isNew) backdrop.querySelector(".del").addEventListener("click", () => this._deleteBlock(day, b, backdrop));
