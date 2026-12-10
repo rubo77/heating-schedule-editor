@@ -20,7 +20,13 @@ but works with any schedule helper that stores values in per-block
 - Gaps between blocks render as dimmed eco segments with the room's
   eco temperature; clicking a gap pre-fills the dialog with the gap
   times so you can fill it in one step
-- Optional resume-schedule button in the card header (`resume_button`)
+- Optional resume-schedule button in the card header (`resume_button`),
+  rendered as the stock Home Assistant tile card
+- Optional timed manual override row (`climate`); tado-style timer dialog:
+  pick a temperature and how long it should hold - fixed durations from
+  15 minutes to 12 hours, "next" for until the next plan change, or the
+  open-ended position. The room returns to the schedule by itself.
+  While a hold runs, the row shows its end time and remaining time
 - Overlap validation, writes through the standard
   `schedule/update` websocket API - the integration consuming the
   schedule does not care who edited it
@@ -42,6 +48,8 @@ schedule: schedule.living_room
 title: Living room schedule
 eco_entity: number.living_room_eco_temperature          # optional
 resume_button: button.living_room_resume_schedule       # optional
+climate: climate.living_room_heating                    # optional, enables the override row
+mode_sensor: sensor.living_room_heating_mode            # optional, default derived from climate
 ```
 
 ## Configuration
@@ -52,6 +60,8 @@ resume_button: button.living_room_resume_schedule       # optional
 | `title` | no | card title |
 | `eco_entity` | no | number entity holding the room eco temperature, used to label the gap segments |
 | `resume_button` | no | button entity pressed when the user clicks "Resume schedule" in the card header (e.g. the per-room resume button of tado-x-matter-pro) |
+| `climate` | no | the room climate entity (e.g. `climate.<room>_heating` of tado-x-matter-pro); enables the manual override row and dialog |
+| `mode_sensor` | no | sensor exposing the room mode and attributes `target`, `next_change`, `override_until`; defaults to `sensor.<climate object_id>_mode` |
 
 ## How it works
 
@@ -60,6 +70,35 @@ The card reads and writes the helper through the websocket API
 (`schedule/list` / `schedule/update`), always sending full week arrays
 since that is what the API expects. Times are handled as minutes since
 midnight; end of day is written as `24:00:00`.
+
+## Manual override with a timer
+
+With `climate` configured, the card shows an override row under the
+header. It reflects the current state: a running hold with its
+temperature, end time and remaining time, or an invitation to set one.
+Tapping it opens the timer dialog.
+
+The duration slider is tado-style but sorted by real time: fixed
+positions from 15 minutes to 12 hours, then two special ones:
+
+- **next** ends the hold at the next plan change. It is inserted at
+  its actual duration, so it appears in temporal order while sliding
+  (e.g. between 1h30m and 2h when the plan change is in 1h44m). The
+  backend service is called without a duration, which is exactly the
+  next-plan-change semantic of tado-x-matter-pro.
+- **∞** is the open-ended hold. tado-x-matter-pro has no truly
+  infinite override, so the card sends a 7 day duration; since a
+  timed override survives schedule changes, it in effect only ends
+  when you resume the schedule (or after a week).
+
+Reopening the dialog presets the slider at the active hold: a manual
+hold sits on "next" (its exact semantic), a timed hold snaps to the
+closest duration position, a hold beyond 12 hours presets the
+open-ended position.
+
+Overrides are activated through the `tado_x_matter_pro.set_override`
+service, so this feature needs that integration; the schedule editing
+works without it.
 
 ## License
 
