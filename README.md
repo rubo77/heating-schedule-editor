@@ -62,6 +62,7 @@ mode_sensor: sensor.living_room_heating_mode            # optional, default deri
 | `resume_button` | no | button entity pressed when the user clicks "Resume schedule" in the card header (e.g. the per-room resume button of tado-x-matter-pro) |
 | `climate` | no | the room climate entity (e.g. `climate.<room>_heating` of tado-x-matter-pro); enables the manual override row and dialog |
 | `mode_sensor` | no | sensor exposing the room mode and attributes `target`, `next_change`, `override_until`; defaults to `sensor.<climate object_id>_mode` |
+| `override_service` | no | service called to activate the override, as `domain.service`; defaults to `tado_x_matter_pro.set_override`. Any backend accepting `entity_id`, `temperature` and an optional `duration` in seconds (no duration = hold until the next plan change) can be plugged in here |
 
 ## How it works
 
@@ -97,8 +98,8 @@ closest duration position, a hold beyond 12 hours presets the
 open-ended position.
 
 Overrides are activated through the `tado_x_matter_pro.set_override`
-service, so this feature needs that integration; the schedule editing
-works without it.
+service by default; `override_service` plugs in any backend with a
+compatible service. The schedule editing works without any of this.
 
 ## License
 

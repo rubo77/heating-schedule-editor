@@ -7,7 +7,14 @@
 //   resume_button?: button.xxx_resume_schedule, // optional, shows a resume button
 //   climate?: climate.xxx_heating,          // optional, enables the timed manual override row
 //   mode_sensor?: sensor.xxx_mode,          // optional, default: sensor.<climate object_id>_mode
+//   override_service?: "domain.service",    // optional, default tado_x_matter_pro.set_override
 // }
+//
+// Backend contract of the override feature (anything implementing this can
+// be driven through override_service + mode_sensor): a service accepting
+// entity_id, temperature and an optional duration in seconds (no duration
+// means: hold until the next plan change), and a mode sensor exposing the
+// attributes target, next_change and override_until.
 const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const DAY_LABELS = {monday:"Monday",tuesday:"Tuesday",wednesday:"Wednesday",thursday:"Thursday",friday:"Friday",saturday:"Saturday",sunday:"Sunday"};
 
@@ -230,6 +237,7 @@ class HeatingScheduleEditor extends HTMLElement {
     const modeId = this._modeSensorId();
     const mode = modeId ? this._hass.states[modeId] : null;
     const clim = this._hass.states[this._config.climate];
+    // attribute names are the backend contract documented in the header
     const temp = (mode && mode.attributes.target) || (clim && clim.attributes.temperature);
     const state = mode ? mode.state : "";
     let main, sub;
@@ -392,7 +400,8 @@ class HeatingScheduleEditor extends HTMLElement {
       if (mins === -1) data.duration = 7 * 24 * 3600;
       else if (mins !== "next") data.duration = mins * 60;
       try {
-        await this._hass.callService("tado_x_matter_pro", "set_override", data);
+        const svc = (this._config.override_service || "tado_x_matter_pro.set_override").split(".");
+        await this._hass.callService(svc[0], svc[1], data);
         backdrop.remove();
       } catch (e) {
         err.textContent = "Failed: " + (e && e.message ? e.message : e);
