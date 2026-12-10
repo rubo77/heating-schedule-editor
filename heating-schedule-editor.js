@@ -35,9 +35,8 @@ class HeatingScheduleEditor extends HTMLElement {
           ha-card { padding: 12px 16px; }
           .card-head { display:flex; justify-content:space-between; align-items:center; padding: 4px 0 10px; }
           .card-title { font-size: 1.1em; font-weight: 500; }
-          .resume-btn { display:flex; align-items:center; gap:6px; color: var(--primary-color); cursor:pointer; font-size: 0.85em; border:1px solid var(--primary-color); background:none; padding:4px 10px; border-radius:14px; }
-          .resume-btn:hover { background: rgba(var(--rgb-primary-color,3,169,244),0.12); }
-          .resume-btn ha-icon { --mdc-icon-size: 16px; }
+          .resume-slot { width: 230px; flex-shrink: 1; min-width: 150px; }
+          .resume-slot:empty { display: none; }
           .day { margin-bottom: 6px; border-radius: 8px; padding: 6px 8px 8px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
           .day-head { display:flex; justify-content:space-between; align-items:center; cursor:pointer; user-select:none; }
           .day-name { font-weight:500; }
@@ -96,22 +95,23 @@ class HeatingScheduleEditor extends HTMLElement {
   }
 
   _renderResume() {
-    if (!this._root) return;
-    const slot = this._root.querySelector(".resume-slot");
-    if (!slot || slot.childElementCount) return;
-    if (!this._config.resume_button) return;
-    const st = this._hass && this._hass.states[this._config.resume_button];
-    const btn = document.createElement("button");
-    btn.className = "resume-btn";
-    btn.innerHTML = '<ha-icon icon="mdi:calendar-sync"></ha-icon><span>Resume schedule</span>';
-    btn.title = st && st.state !== "unknown"
-      ? "Last used: " + st.state
-      : "Back to the schedule (ends manual changes)";
-    btn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      this._hass.callService("button", "press", {entity_id: this._config.resume_button});
+    if (!this._root || !this._config.resume_button) return;
+    if (this._resumeEl) { this._resumeEl.hass = this._hass; return; }
+    if (this._resumeLoading) return;
+    this._resumeLoading = true;
+    // native HA tile card via the official custom-card helper API - same
+    // component the generated area views use, so look, state display and
+    // press behavior are exactly the stock ones.
+    window.loadCardHelpers().then((helpers) => {
+      const el = helpers.createCardElement({type: "tile", entity: this._config.resume_button});
+      el.hass = this._hass;
+      this._root.querySelector(".resume-slot").appendChild(el);
+      this._resumeEl = el;
+    }).catch((e) => {
+      console.error("[HEATING-SCHEDULE] resume tile creation failed", e);
+    }).finally(() => {
+      this._resumeLoading = false;
     });
-    slot.appendChild(btn);
   }
 
   _blocksOf(day) {
