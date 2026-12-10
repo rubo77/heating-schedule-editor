@@ -262,15 +262,52 @@ class HeatingScheduleEditor extends HTMLElement {
     // duration positions like the tado timer slider. "next" ends the hold at
     // the next plan change (no duration is sent), -1 is the open-ended hold:
     // sent as 7 days because the backend has no infinity, and a timed override
-    // survives plan changes, so it only ends on resume.
-    const STEPS = [15, 30, 60, 90, 120, 180, 240, 360, 480, 720, "next", -1];
+    // survives plan changes, so it only ends on resume. The "next" position is
+    // inserted at its real duration, so sliding passes it in temporal order.
     const modeId = this._modeSensorId();
     const mode = modeId ? this._hass.states[modeId] : null;
     const clim = this._hass.states[this._config.climate];
     const curTemp = (mode && mode.attributes.target) || (clim && clim.attributes.temperature) || 20;
+    let ncMin = null;
+    if (mode && mode.attributes.next_change) {
+      ncMin = Math.max(1, Math.round((new Date(mode.attributes.next_change).getTime() - Date.now()) / 60000));
+    }
+    const STEPS = [];
+    let inserted = false;
+    for (const m of [15, 30, 60, 90, 120, 180, 240, 360, 480, 720]) {
+      if (!inserted && ncMin !== null && ncMin <= m) { STEPS.push("next"); inserted = true; }
+      STEPS.push(m);
+    }
+    if (!inserted && ncMin !== null) STEPS.push("next");
+    STEPS.push(-1);
+    // preset the slider at the currently active override: a manual hold sits
+    // on "next" (that is exactly its semantic), a timed one snaps to the
+    // closest duration, anything longer than the longest duration is the
+    // open-ended hold. Without an active override the middle is the default.
+    const durOf = (s) => (s === "next" ? ncMin : s);
+    let presetIdx;
+    if (mode && mode.state === "timed" && mode.attributes.override_until) {
+      const remMin = Math.round((new Date(mode.attributes.override_until).getTime() - Date.now()) / 60000);
+      if (remMin > 780) {
+        presetIdx = STEPS.length - 1;
+      } else {
+        let best = Infinity;
+        presetIdx = 0;
+        STEPS.forEach((s, i) => {
+          if (s === -1) return;
+          const d = Math.abs(durOf(s) - remMin);
+          if (d < best) { best = d; presetIdx = i; }
+        });
+      }
+    } else if (mode && mode.state === "manual") {
+      presetIdx = STEPS.indexOf("next");
+      if (presetIdx === -1) presetIdx = STEPS.indexOf(90);
+    } else {
+      presetIdx = STEPS.indexOf(90);
+    }
     const fmtDur = (mins) => {
       if (mins === -1) return "\u221e";
-      if (mins === "next") return "next";
+      if (mins === "next") return "next";  // detailed rendering in paint() below
       if (mins < 60) return mins + "m";
       const h = Math.floor(mins / 60), m = mins % 60;
       return m ? h + "h " + m + "m" : h + "h";
@@ -301,7 +338,7 @@ class HeatingScheduleEditor extends HTMLElement {
         <input type="number" class="ovr-temp" step="0.5" min="5" max="30" value="${curTemp}">
         <div class="ovr-dur"></div>
         <div class="ovr-dur-sub"></div>
-        <input type="range" class="ovr-slider" min="0" max="${STEPS.length - 1}" step="1" value="3">
+        <input type="range" class="ovr-slider" min="0" max="${STEPS.length - 1}" step="1" value="${presetIdx}">
         <div class="hint">After this time the room returns to the schedule by itself.</div>
         <div class="err"></div>
         <div class="row">
@@ -319,9 +356,11 @@ class HeatingScheduleEditor extends HTMLElement {
         subEl.textContent = "until you resume the schedule";
       } else if (mins === "next") {
         const nc = mode && mode.attributes.next_change ? new Date(mode.attributes.next_change) : null;
-        subEl.textContent = nc
-          ? "until the next plan change at " + String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0")
-          : "until the next plan change";
+        const hm = nc ? String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0") : "";
+        durEl.textContent = ncMin !== null && ncMin >= 60
+          ? "next " + Math.floor(ncMin / 60) + "h" + (ncMin % 60 ? " " + (ncMin % 60) + "m" : "")
+          : "next " + (ncMin !== null ? ncMin + "m" : "");
+        subEl.textContent = nc ? "until the next plan change at " + hm : "until the next plan change";
       } else {
         const end = new Date(Date.now() + mins * 60000);
         const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
