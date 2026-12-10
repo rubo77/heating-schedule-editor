@@ -7,7 +7,7 @@ with per-block temperature support.
 Built for heating control with
 [tado-x-matter-pro](https://github.com/malte-wessel/tado-x-matter-pro),
 but works with any schedule helper that stores values in per-block
-`data` (Home Assistant 2025.11+).
+`data` (core support since Home Assistant 2024.10; the stock helper editor exposes it only as a raw JSON object since 2024.12 - this card gives it a temperature-aware UI).
 
 ![type:module](https://img.shields.io/badge/type-module-blue)
 
