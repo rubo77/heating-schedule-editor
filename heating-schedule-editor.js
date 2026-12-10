@@ -259,15 +259,18 @@ class HeatingScheduleEditor extends HTMLElement {
 
   _openOverrideDialog() {
     if (!this._hass || !this._config.climate) return;
-    // duration positions like the tado timer slider; the last one is the
-    // open-ended hold, sent as 7 days because the backend has no infinity
-    const STEPS = [15, 30, 60, 90, 120, 180, 240, 360, 480, 720, -1];
+    // duration positions like the tado timer slider. "next" ends the hold at
+    // the next plan change (no duration is sent), -1 is the open-ended hold:
+    // sent as 7 days because the backend has no infinity, and a timed override
+    // survives plan changes, so it only ends on resume.
+    const STEPS = [15, 30, 60, 90, 120, 180, 240, 360, 480, 720, "next", -1];
     const modeId = this._modeSensorId();
     const mode = modeId ? this._hass.states[modeId] : null;
     const clim = this._hass.states[this._config.climate];
     const curTemp = (mode && mode.attributes.target) || (clim && clim.attributes.temperature) || 20;
     const fmtDur = (mins) => {
       if (mins === -1) return "\u221e";
+      if (mins === "next") return "next";
       if (mins < 60) return mins + "m";
       const h = Math.floor(mins / 60), m = mins % 60;
       return m ? h + "h " + m + "m" : h + "h";
@@ -314,6 +317,11 @@ class HeatingScheduleEditor extends HTMLElement {
       durEl.textContent = fmtDur(mins);
       if (mins === -1) {
         subEl.textContent = "until you resume the schedule";
+      } else if (mins === "next") {
+        const nc = mode && mode.attributes.next_change ? new Date(mode.attributes.next_change) : null;
+        subEl.textContent = nc
+          ? "until the next plan change at " + String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0")
+          : "until the next plan change";
       } else {
         const end = new Date(Date.now() + mins * 60000);
         const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
@@ -341,8 +349,9 @@ class HeatingScheduleEditor extends HTMLElement {
       const data = {
         entity_id: this._config.climate,
         temperature: temp,
-        duration: mins === -1 ? 7 * 24 * 3600 : mins * 60,
       };
+      if (mins === -1) data.duration = 7 * 24 * 3600;
+      else if (mins !== "next") data.duration = mins * 60;
       try {
         await this._hass.callService("tado_x_matter_pro", "set_override", data);
         backdrop.remove();
