@@ -101,6 +101,36 @@ Overrides are activated through the `tado_x_matter_pro.set_override`
 service by default; `override_service` plugs in any backend with a
 compatible service. The schedule editing works without any of this.
 
+## Relationship to nielsfaber's scheduler
+
+The established community answer for scheduling thermostats is
+[nielsfaber's scheduler-component + scheduler-card](https://github.com/nielsfaber/scheduler-card).
+This card is not a replacement for it and cannot be embedded into it:
+the two store schedules in incompatible places (their own scheduler
+entities vs. the core schedule helper this card edits) and answer
+different questions.
+
+Honest comparison:
+
+- Their scheme editor is the richer *time input* UI: slot boundaries
+  drag directly on the bar, sunrise/sunset-relative times, workday
+  groups, arbitrary actions per slot. If you want one generic
+  scheduler for every device in the house, use theirs.
+- This card is the richer *week overview*: all seven days stacked at a
+  glance, eco gaps as a visual layer, comfort-temperature inheritance
+  for blocks without an explicit temperature. It edits the core
+  schedule helper, so the data stays in a standard place any
+  integration can consume - tado-x-matter-pro being the one that gives
+  it heating semantics today.
+
+For the determined: for *schemes* the two data models are
+mathematically identical - nielsfaber stores slot start times and a
+slot ends where the next begins, this card stores explicit from/to
+blocks tiling the same day. An adapter card could read their schedule
+entity attributes, render this week view and write back through their
+service. Nobody has built that; the practical gain would be the week
+overview on top of their engine.
+
 ## License
 
 MIT
