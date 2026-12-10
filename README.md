@@ -1,4 +1,4 @@
-# heizung-plan-editor
+# heating-schedule-editor
 
 A tado-style week schedule editor card for Home Assistant
 [schedule helpers](https://www.home-assistant.io/integrations/schedule/),
@@ -16,10 +16,11 @@ but works with any schedule helper that stores values in per-block
 - Week view Monday-Sunday with a 24h bar per day; blocks are colored
   and labeled with their temperature
 - Click a block: edit start/end time and temperature, or delete it
-- "Zeitblock hinzufuegen" per day adds a new block
+- "Add time block" per day adds a new block
 - Gaps between blocks render as dimmed eco segments with the room's
   eco temperature; clicking a gap pre-fills the dialog with the gap
   times so you can fill it in one step
+- Optional resume-schedule button in the card header (`resume_button`)
 - Overlap validation, writes through the standard
   `schedule/update` websocket API - the integration consuming the
   schedule does not care who edited it
@@ -28,18 +29,19 @@ but works with any schedule helper that stores values in per-block
 
 ## Installation
 
-1. Copy `heizung-plan-editor.js` to your `www` folder in the HA config
+1. Copy `heating-schedule-editor.js` to your `www` folder in the HA config
    (or use HACS once/if published there).
 2. Add it as a Lovelace resource:
-   `/local/heizung-plan-editor.js` (type: module). Appending `?v=N`
+   `/local/heating-schedule-editor.js` (type: module). Appending `?v=N`
    and bumping N on updates avoids browser cache trouble.
 3. Use it in a dashboard:
 
 ```yaml
-type: custom:heizung-plan-editor
-schedule: schedule.heizung_wohnzimmer
-title: Zeitplan Wohnzimmer
-eco_entity: number.wohnzimmer_heating_eco_temperature  # optional
+type: custom:heating-schedule-editor
+schedule: schedule.living_room
+title: Living room schedule
+eco_entity: number.living_room_eco_temperature          # optional
+resume_button: button.living_room_resume_schedule       # optional
 ```
 
 ## Configuration
@@ -49,6 +51,7 @@ eco_entity: number.wohnzimmer_heating_eco_temperature  # optional
 | `schedule` | yes | schedule helper entity to edit |
 | `title` | no | card title |
 | `eco_entity` | no | number entity holding the room eco temperature, used to label the gap segments |
+| `resume_button` | no | button entity pressed when the user clicks "Resume schedule" in the card header (e.g. the per-room resume button of tado-x-matter-pro) |
 
 ## How it works
 
