@@ -5,6 +5,8 @@
 //   title?: "...",                           // optional card title
 //   eco_entity?: number.xxx_eco_temperature, // optional, labels the gaps
 //   resume_button?: button.xxx_resume_schedule, // optional, shows a resume button
+//   climate?: climate.xxx_heating,          // optional, enables the timed manual override row
+//   mode_sensor?: sensor.xxx_mode,          // optional, default: sensor.<climate object_id>_mode
 // }
 const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const DAY_LABELS = {monday:"Monday",tuesday:"Tuesday",wednesday:"Wednesday",thursday:"Thursday",friday:"Friday",saturday:"Saturday",sunday:"Sunday"};
@@ -66,8 +68,19 @@ class HeatingScheduleEditor extends HTMLElement {
           .dlg .del { background:#8c2424; color:#fff; flex:0.7; }
           .err { color:#ff6b6b; font-size:0.85em; margin-top:8px; min-height:1em; }
           .hint { font-size:0.8em; opacity:0.6; margin-top:2px; }
+          .ovr-row { display:flex; align-items:center; gap:8px; padding:6px 8px; margin-bottom:8px; border-radius:8px;
+                     background:var(--secondary-background-color,rgba(127,127,127,0.08)); cursor:pointer; font-size:0.9em; }
+          .ovr-row:hover { filter:brightness(1.15); }
+          .ovr-row:empty { display:none; }
+          .ovr-icon { flex:0 0 auto; opacity:0.8; }
+          .ovr-text { flex:1; }
+          .ovr-sub { opacity:0.65; font-size:0.85em; }
+          .ovr-edit { flex:0 0 auto; opacity:0.7; }
+          .ovr-slider { width:100%; margin-top:6px; }
+          .ovr-dur { text-align:center; font-size:1.15em; margin-top:8px; }
+          .ovr-dur-sub { text-align:center; font-size:0.85em; opacity:0.65; margin-top:2px; min-height:1.2em; }
         </style>
-        <ha-card><div class="card-head"><div class="card-title"></div><div class="resume-slot"></div></div><div class="week"></div></ha-card>`;
+        <ha-card><div class="card-head"><div class="card-title"></div><div class="resume-slot"></div></div><div class="ovr-row"></div><div class="week"></div></ha-card>`;
     }
     this._render();
   }
@@ -76,6 +89,7 @@ class HeatingScheduleEditor extends HTMLElement {
     this._hass = hass;
     if (!this._loaded) this._load();
     this._renderResume();
+    this._renderOverride();
   }
 
   connectedCallback() { if (this._hass && !this._loaded) this._load(); }
@@ -201,6 +215,141 @@ class HeatingScheduleEditor extends HTMLElement {
       week.appendChild(div);
     }
     this._renderResume();
+  }
+
+  _modeSensorId() {
+    if (this._config.mode_sensor) return this._config.mode_sensor;
+    if (!this._config.climate) return null;
+    return "sensor." + this._config.climate.replace("climate.", "") + "_mode";
+  }
+
+  _renderOverride() {
+    const row = this._root && this._root.querySelector(".ovr-row");
+    if (!row) return;
+    if (!this._config.climate || !this._hass) { row.innerHTML = ""; return; }
+    const modeId = this._modeSensorId();
+    const mode = modeId ? this._hass.states[modeId] : null;
+    const clim = this._hass.states[this._config.climate];
+    const temp = (mode && mode.attributes.target) || (clim && clim.attributes.temperature);
+    const state = mode ? mode.state : "";
+    let main, sub;
+    if (state === "timed" && mode.attributes.override_until) {
+      const end = new Date(mode.attributes.override_until);
+      const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
+      const mins = Math.max(0, Math.round((end.getTime() - Date.now()) / 60000));
+      const rem = mins >= 60 ? Math.floor(mins/60) + "h " + (mins%60) + "m" : mins + "m";
+      main = "Manual " + temp + "\u00b0 until " + hhmm;
+      sub = rem + " left - tap to change";
+    } else if (state === "manual") {
+      const nc = mode.attributes.next_change ? new Date(mode.attributes.next_change) : null;
+      const hhmm = nc ? String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0") : "";
+      main = "Manual " + temp + "\u00b0";
+      sub = hhmm ? "until the next plan change at " + hhmm + " - tap for a timer" : "tap for a timer";
+    } else {
+      main = "Manual temperature";
+      sub = "override the plan for a limited time";
+    }
+    row.innerHTML = '<span class="ovr-icon">\u23f1</span><span class="ovr-text">' + main +
+      '<div class="ovr-sub">' + sub + '</div></span><span class="ovr-edit">\u270e</span>';
+    if (!row._ovrWired) {
+      row._ovrWired = true;
+      row.addEventListener("click", () => this._openOverrideDialog());
+    }
+  }
+
+  _openOverrideDialog() {
+    if (!this._hass || !this._config.climate) return;
+    // duration positions like the tado timer slider; the last one is the
+    // open-ended hold, sent as 7 days because the backend has no infinity
+    const STEPS = [15, 30, 60, 90, 120, 180, 240, 360, 480, 720, -1];
+    const modeId = this._modeSensorId();
+    const mode = modeId ? this._hass.states[modeId] : null;
+    const clim = this._hass.states[this._config.climate];
+    const curTemp = (mode && mode.attributes.target) || (clim && clim.attributes.temperature) || 20;
+    const fmtDur = (mins) => {
+      if (mins === -1) return "\u221e";
+      if (mins < 60) return mins + "m";
+      const h = Math.floor(mins / 60), m = mins % 60;
+      return m ? h + "h " + m + "m" : h + "h";
+    };
+    const backdrop = document.createElement("div");
+    backdrop.className = "dlg-backdrop";
+    document.body.appendChild(backdrop);
+    backdrop.innerHTML = `
+      <style>
+        .dlg-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; display:flex; align-items:center; justify-content:center; }
+        .dlg { background:var(--card-background-color,#1c1c1c); color:var(--primary-text-color,#fff); border-radius:12px; padding:20px; width:320px; box-shadow:0 8px 30px rgba(0,0,0,0.5); font-family:var(--ha-font-family-body,Roboto,sans-serif); }
+        .dlg h3 { margin:0 0 14px; font-size:1.05em; }
+        .dlg label { display:block; font-size:0.85em; opacity:0.8; margin:10px 0 3px; }
+        .dlg input[type=number] { width:100%; box-sizing:border-box; padding:7px 8px; border-radius:6px; border:1px solid var(--divider-color,#444); background:var(--secondary-background-color,#2a2a2a); color:inherit; font-size:1em; }
+        .dlg .row { display:flex; gap:10px; margin-top:18px; }
+        .dlg button { flex:1; padding:9px 0; border-radius:7px; border:none; cursor:pointer; font-size:0.95em; }
+        .dlg .save { background:var(--primary-color,#03a9f4); color:#fff; }
+        .dlg .cancel { background:transparent; color:inherit; border:1px solid var(--divider-color,#555); }
+        .err { color:#ff6b6b; font-size:0.85em; margin-top:8px; min-height:1em; }
+        .hint { font-size:0.8em; opacity:0.6; margin-top:2px; }
+        .ovr-slider { width:100%; margin-top:6px; }
+        .ovr-dur { text-align:center; font-size:1.15em; margin-top:10px; }
+        .ovr-dur-sub { text-align:center; font-size:0.85em; opacity:0.65; margin-top:2px; min-height:1.2em; }
+      </style>
+      <div class="dlg">
+        <h3>Manual temperature</h3>
+        <label>Temperature in \u00b0C</label>
+        <input type="number" class="ovr-temp" step="0.5" min="5" max="30" value="${curTemp}">
+        <div class="ovr-dur"></div>
+        <div class="ovr-dur-sub"></div>
+        <input type="range" class="ovr-slider" min="0" max="${STEPS.length - 1}" step="1" value="3">
+        <div class="hint">After this time the room returns to the schedule by itself.</div>
+        <div class="err"></div>
+        <div class="row">
+          <button class="cancel">Cancel</button>
+          <button class="save">Activate</button>
+        </div>
+      </div>`;
+    const slider = backdrop.querySelector(".ovr-slider");
+    const durEl = backdrop.querySelector(".ovr-dur");
+    const subEl = backdrop.querySelector(".ovr-dur-sub");
+    const paint = () => {
+      const mins = STEPS[Number(slider.value)];
+      durEl.textContent = fmtDur(mins);
+      if (mins === -1) {
+        subEl.textContent = "until you resume the schedule";
+      } else {
+        const end = new Date(Date.now() + mins * 60000);
+        const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
+        subEl.textContent = "until " + hhmm;
+      }
+    };
+    slider.addEventListener("input", paint);
+    paint();
+    const onKey = (ev) => {
+      if (ev.key !== "Escape") return;
+      if (!backdrop.isConnected) { document.removeEventListener("keydown", onKey, true); return; }
+      ev.stopPropagation();
+      ev.preventDefault();
+      backdrop.remove();
+      document.removeEventListener("keydown", onKey, true);
+    };
+    document.addEventListener("keydown", onKey, true);
+    backdrop.querySelector(".cancel").addEventListener("click", () => backdrop.remove());
+    backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) backdrop.remove(); });
+    backdrop.querySelector(".save").addEventListener("click", async () => {
+      const err = backdrop.querySelector(".err");
+      const temp = parseFloat(backdrop.querySelector(".ovr-temp").value);
+      if (!(temp >= 5 && temp <= 30)) { err.textContent = "Temperature must be between 5 and 30."; return; }
+      const mins = STEPS[Number(slider.value)];
+      const data = {
+        entity_id: this._config.climate,
+        temperature: temp,
+        duration: mins === -1 ? 7 * 24 * 3600 : mins * 60,
+      };
+      try {
+        await this._hass.callService("tado_x_matter_pro", "set_override", data);
+        backdrop.remove();
+      } catch (e) {
+        err.textContent = "Failed: " + (e && e.message ? e.message : e);
+      }
+    });
   }
 
   _openDialog(day, block, prefill) {
