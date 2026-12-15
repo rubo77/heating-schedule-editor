@@ -290,6 +290,62 @@ function emptyView(domain) {
   };
 }
 
+// Responsive tab titles: Lovelace shows the title next to the icon whenever
+// a view opts into show_icon_and_title - statically, with no regard for the
+// width. This watcher measures the tab group and hides the titles when they
+// no longer fit, which is always the case on mobile. The room name remains
+// on the icon's title tooltip either way (stock hui-root behavior).
+const TABSTYLE_ID = "heating-rooms-tabfit-style";
+let tabFitStarted = false;
+
+function startTabFit() {
+  if (tabFitStarted) return;
+  tabFitStarted = true;
+  const findTabGroup = () => {
+    const walk = (root) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.tagName === "HA-TAB-GROUP") return el;
+        if (el.shadowRoot) {
+          const r = walk(el.shadowRoot);
+          if (r) return r;
+        }
+      }
+      return null;
+    };
+    return walk(document.body);
+  };
+  const check = () => {
+    const group = findTabGroup();
+    if (!group) return;
+    // the tabs live in hui-root's shadow tree, so the hiding style must too
+    const root = group.getRootNode();
+    if (root && root.host && !root.querySelector("#" + TABSTYLE_ID)) {
+      const st = document.createElement("style");
+      st.id = TABSTYLE_ID;
+      // font-size zero swallows the slotted title text node; the svg icon
+      // keeps its pixel size. outer styles beat the component's :host rules.
+      st.textContent =
+        ".tabfit-compact ha-tab-group-tab.icon-and-title { font-size: 0 !important; }";
+      root.appendChild(st);
+    }
+    // measure with the titles visible: removing and re-adding the class in
+    // the same frame forces synchronous layout without a paint in between
+    group.classList.remove("tabfit-compact");
+    const tabs = [...group.querySelectorAll("ha-tab-group-tab")].filter(
+      (t) => !t.classList.contains("hide-tab")
+    );
+    const need = tabs.reduce((w, t) => w + t.offsetWidth, 0);
+    if (need > group.clientWidth - 8) group.classList.add("tabfit-compact");
+  };
+  window.addEventListener("resize", check);
+  // polling covers the dashboard opening and the shadow tree appearing;
+  // cheap because it is a handful of width reads
+  setInterval(check, 1200);
+  check();
+}
+
+startTabFit();
+
 class HeatingRoomsDashboardStrategy extends HTMLElement {
   static get registryDependencies() {
     return ["entities", "devices", "areas"];
