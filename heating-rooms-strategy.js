@@ -61,11 +61,14 @@ function byKey(entities, key) {
 }
 
 function roomTitle(hass, device) {
+  // the room's own name first - two rooms can share one area (a floor
+  // heating and a radiator room both live in the living room), so the area
+  // name is only the last resort before a generic label
   const area = device.area_id && hass.areas ? hass.areas[device.area_id] : null;
   return (
-    (area && area.name) ||
     device.name_by_user ||
     device.name ||
+    (area && area.name) ||
     "Room"
   );
 }
@@ -118,8 +121,11 @@ function entitiesCard(entities, climateEntityId) {
 async function buildView(hass, device, entities, usedPaths) {
   const climate = entities.find((e) => e.entity_id.startsWith("climate."));
   if (!climate) return null;
-  const title = roomTitle(hass, device);
   const state = hass.states[climate.entity_id];
+  // the room climate carries the room title - the device registry does not
+  // (its name is the translated device type, and two rooms can share an area)
+  const title =
+    (state && state.attributes && state.attributes.room) || roomTitle(hass, device);
   const scheduleId = state && state.attributes ? state.attributes.schedule : null;
   const scheduleExists = scheduleId && hass.states[scheduleId];
 
@@ -220,6 +226,9 @@ class HeatingRoomsDashboardStrategy extends HTMLElement {
       const a = before.attributes && before.attributes.schedule;
       const b = after.attributes && after.attributes.schedule;
       if (a !== b) return true;
+      const ra = before.attributes && before.attributes.room;
+      const rb = after.attributes && after.attributes.room;
+      if (ra !== rb) return true;
     }
     return false;
   }
