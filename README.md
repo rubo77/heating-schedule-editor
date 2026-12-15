@@ -57,6 +57,14 @@ title: Heating
 |---|---|---|
 | `domain` | no | integration domain of the room devices, default `tado_x_matter_pro` |
 
+Each tab gets a semantic icon from the room name, German and English keywords:
+floor heating a heating coil, pet rooms a paw, bedrooms a bed, living rooms a
+sofa, conservatories a greenhouse and so on. Rooms no keyword matches draw
+distinct icons from a heating-themed pool, stable across reloads. Same-kind
+rooms walk the category variants before anything repeats; true duplicates -
+only possible once every candidate is taken - are numbered in their tab titles,
+the first one included.
+
 How the wiring works: a room is a device of the integration with model "Room".
 The strategy reads the room's schedule entity id from the `schedule` attribute
 of the room climate entity, and finds the eco temperature number, the resume
