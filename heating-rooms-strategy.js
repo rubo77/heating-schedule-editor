@@ -132,15 +132,27 @@ async function buildView(hass, device, entities, usedPaths) {
   const resume = byKey(entities, KEY_BUTTON_RESUME);
   const mode = byKey(entities, KEY_SENSOR_MODE);
 
-  const editor = {
-    type: "custom:heating-schedule-editor",
-    title: `${title} schedule`,
-  };
-  if (scheduleId) editor.schedule = scheduleId;
-  if (eco) editor.eco_entity = eco.entity_id;
-  if (resume) editor.resume_button = resume.entity_id;
-  editor.climate = climate.entity_id;
-  if (mode) editor.mode_sensor = mode.entity_id;
+  // Without a resolvable schedule the editor card cannot render (it requires
+  // one) - show why instead. Happens only with a backend older than the
+  // schedule attribute; a current backend always tells the room's schedule.
+  const editor = scheduleId
+    ? {
+        type: "custom:heating-schedule-editor",
+        title: `${title} schedule`,
+        schedule: scheduleId,
+        climate: climate.entity_id,
+      }
+    : {
+        type: "markdown",
+        content:
+          `**${title}**: no schedule is known for this room yet. ` +
+          "It appears once the integration exposes it on the room climate entity.",
+      };
+  if (scheduleId) {
+    if (eco) editor.eco_entity = eco.entity_id;
+    if (resume) editor.resume_button = resume.entity_id;
+    if (mode) editor.mode_sensor = mode.entity_id;
+  }
 
   const cards = [
     { type: "thermostat", entity: climate.entity_id, name: title },
