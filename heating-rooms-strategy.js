@@ -269,6 +269,41 @@ async function buildView(hass, room, usedPaths) {
   };
 }
 
+function overviewView(hass, rooms, roomViews, config) {
+  // The start page of the dashboard: quick actions for all rooms plus one
+  // tile per room, tado-style. Tiles navigate to the room tabs; the card
+  // derives the dashboard path from the current URL, so nothing here needs
+  // to know it.
+  const tiles = rooms.map((room) => {
+    const view = roomViews.find((v) => v.__room === room);
+    return {
+      entity: room.climate.entity_id,
+      name: room.title,
+      icon: room.icon,
+      path: view ? view.path : null,
+    };
+  });
+  return {
+    title: (config && config.overview_title) || "Overview",
+    path: slugifyPath((config && config.overview_title) || "overview"),
+    icon: "mdi:home-thermometer",
+    show_icon_and_title: true,
+    type: "sections",
+    sections: [
+      {
+        type: "grid",
+        cards: [
+          {
+            type: "custom:heating-rooms-overview",
+            domain: (config && config.domain) || DEFAULT_DOMAIN,
+            rooms: tiles,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 function emptyView(domain) {
   return {
     title: "Heating",
@@ -386,15 +421,20 @@ class HeatingRoomsDashboardStrategy extends HTMLElement {
     if (!rooms.length) return { views: [emptyView(domain)] };
     rooms.sort((a, b) => a.title.localeCompare(b.title));
     assignIcons(rooms);
-    const usedPaths = new Set();
-    const views = [];
+    const usedPaths = new Set([slugifyPath((config && config.overview_title) || "overview")]);
+    const roomViews = [];
     for (const room of rooms) {
       // eslint-disable-next-line no-await-in-loop
       const view = await buildView(hass, room, usedPaths);
-      if (view) views.push(view);
+      if (view) {
+        view.__room = room;
+        roomViews.push(view);
+      }
     }
-    if (!views.length) return { views: [emptyView(domain)] };
-    return { views };
+    if (!roomViews.length) return { views: [emptyView(domain)] };
+    const overview = overviewView(hass, rooms, roomViews, config);
+    for (const view of roomViews) delete view.__room;
+    return { views: [overview, ...roomViews] };
   }
 }
 
