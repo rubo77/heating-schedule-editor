@@ -288,17 +288,14 @@ function overviewView(hass, rooms, roomViews, config) {
     path: slugifyPath((config && config.overview_title) || "overview"),
     icon: "mdi:home-thermometer",
     show_icon_and_title: true,
-    type: "sections",
-    sections: [
+    // a panel view stretches its one card over the full width - the tile
+    // grid inside does its own layout, the sections columns would squeeze it
+    type: "panel",
+    cards: [
       {
-        type: "grid",
-        cards: [
-          {
-            type: "custom:heating-rooms-overview",
-            domain: (config && config.domain) || DEFAULT_DOMAIN,
-            rooms: tiles,
-          },
-        ],
+        type: "custom:heating-rooms-overview",
+        domain: (config && config.domain) || DEFAULT_DOMAIN,
+        rooms: tiles,
       },
     ],
   };
