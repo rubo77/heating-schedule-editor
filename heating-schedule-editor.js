@@ -52,6 +52,7 @@ let dayClipboard = null;
 
 const COPY_SVG = '<svg viewBox="0 0 24 24"><path d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/></svg>';
 const PASTE_SVG = '<svg viewBox="0 0 24 24"><path d="M19,20H5V4H7V7H17V4H19M12,2A1,1 0 0,1 13,3A1,1 0 0,1 12,4A1,1 0 0,1 11,3A1,1 0 0,1 12,2M19,2H14.82C14.4,0.84 13.3,0 12,0C10.7,0 9.6,0.84 9.18,2H5A2,2 0 0,0 3,4V20A2,2 0 0,0 5,22H19A2,2 0 0,0 21,20V4A2,2 0 0,0 19,2Z"/></svg>';
+const PASTE_ALL_SVG = '<svg viewBox="0 0 24 24"><path d="M19,19V8H5V19H19M16,1H18V3H19A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5C3,3.89 3.89,3 5,3H6V1H8V3H16V1M7,10H9V12H7V10M15,10H17V12H15V10M11,14H13V16H11V14M15,14H17V16H15V14Z"/></svg>';
 
 function copyBlocks(blocks) {
   return blocks.map((b) => ({
@@ -251,19 +252,36 @@ class HeatingScheduleEditor extends HTMLElement {
       copyBtn.title = "Copy this day";
       copyBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        dayClipboard = copyBlocks(blocks);
+        dayClipboard = { day, blocks: copyBlocks(blocks) };
         copyBtn.classList.add("flash-ok");
         setTimeout(() => copyBtn.classList.remove("flash-ok"), 1200);
+        morph();
       });
+      // on the copied day itself pasting is pointless, so its paste button
+      // morphs into paste-all instead: write the copied blocks onto every
+      // day. decided at click time and re-morphed live on copy, because a
+      // copy does not re-render the card
       const pasteBtn = document.createElement("button");
       pasteBtn.className = "cp-btn";
-      pasteBtn.innerHTML = PASTE_SVG;
-      pasteBtn.title = "Paste the copied day here (replaces this day)";
+      const morph = () => {
+        const src = dayClipboard && dayClipboard.day === day;
+        pasteBtn.innerHTML = src ? PASTE_ALL_SVG : PASTE_SVG;
+        pasteBtn.title = src
+          ? "Apply the copied day to all days"
+          : "Paste the copied day here (replaces this day)";
+      };
+      morph();
       pasteBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (!dayClipboard) {
           pasteBtn.classList.add("flash-err");
           setTimeout(() => pasteBtn.classList.remove("flash-err"), 1200);
+          return;
+        }
+        if (dayClipboard.day === day) {
+          if (!window.confirm("F\u00fcr alle Tage \u00fcbernehmen?")) return;
+          pasteBtn.classList.add("flash-ok");
+          this._pasteAllDays();
           return;
         }
         pasteBtn.classList.add("flash-ok");
@@ -588,7 +606,20 @@ class HeatingScheduleEditor extends HTMLElement {
   async _pasteDay(day) {
     // paste replaces the whole day, so the copied blocks cannot overlap
     // anything; their own validity was proven when they were copied
-    await this._write(day, this._serialize(copyBlocks(dayClipboard)), null, null);
+    await this._write(day, this._serialize(copyBlocks(dayClipboard.blocks)), null, null);
+  }
+
+  async _pasteAllDays() {
+    const payload = {type:"schedule/update", schedule_id: this._item.id, name: this._item.name};
+    for (const d of DAYS) payload[d] = this._serialize(copyBlocks(dayClipboard.blocks));
+    if (this._item.icon) payload.icon = this._item.icon;
+    try {
+      await this._hass.connection.sendMessagePromise(payload);
+      this._loaded = false;
+      await this._load();
+    } catch (e) {
+      console.error("[HEATING-SCHEDULE] paste-all failed", e);
+    }
   }
 
   async _write(day, dayBlocks, errEl, backdrop) {
