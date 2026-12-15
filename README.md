@@ -33,13 +33,48 @@ but works with any schedule helper that stores values in per-block
 - Empty temperature field means "use the room comfort temperature"
 - Vanilla JS, no build step, works fully offline
 
+## The dashboard strategy: one tab per room, by itself
+
+`heating-rooms-strategy.js` is a Lovelace dashboard strategy that finds every
+heating room of
+[tado-x-matter-pro](https://github.com/malte-wessel/tado-x-matter-pro) and generates
+a tab for it: the schedule editor wired to the room's schedule, thermostat and
+controls. Commission a new thermostat over Matter and its tab appears on the
+next dashboard load - no YAML per room.
+
+The whole dashboard configuration is:
+
+```yaml
+strategy:
+  type: custom:heating-rooms
+title: Heating
+```
+
+| option | required | description |
+|---|---|---|
+| `domain` | no | integration domain of the room devices, default `tado_x_matter_pro` |
+
+How the wiring works: a room is a device of the integration with model "Room".
+The strategy reads the room's schedule entity id from the `schedule` attribute
+of the room climate entity, and finds the eco temperature number, the resume
+button and the mode sensor by their translation keys. If the schedule helper
+does not exist yet, the strategy creates it once (as the admin opening the
+dashboard - Home Assistant offers no server-side way to create helpers) and
+renames it to the exact entity id the room follows. Until then the room
+behaves as with an empty schedule: eco everywhere, nothing heats wrongly.
+
+Rooms without a schedule of their own follow `schedule.<room name>` by
+convention; pinning a different helper in the room's settings always wins.
+
 ## Installation
 
-1. Copy `heating-schedule-editor.js` to your `www` folder in the HA config
+1. Copy `heating-schedule-editor.js` (and `heating-rooms-strategy.js` if you
+   want the generated dashboard) to your `www` folder in the HA config
    (or use HACS once/if published there).
-2. Add it as a Lovelace resource:
-   `/local/heating-schedule-editor.js` (type: module). Appending `?v=N`
-   and bumping N on updates avoids browser cache trouble.
+2. Add them as Lovelace resources:
+   `/local/heating-schedule-editor.js` and `/local/heating-rooms-strategy.js`
+   (type: module). Appending `?v=N` and bumping N on updates avoids browser
+   cache trouble.
 3. Use it in a dashboard:
 
 ```yaml

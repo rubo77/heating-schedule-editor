@@ -1,0 +1,234 @@
+// heating-rooms-strategy: a Lovelace dashboard strategy that generates one
+// view per heating room, wired to the heating-schedule-editor card.
+//
+// Rooms are the room devices of tado-x-matter-pro (or any integration whose
+// per-room devices carry a climate plus the known translation keys). A new
+// thermostat commissioned over Matter shows up here by itself: the backend
+// provisions its room, this strategy adds its tab.
+//
+// Usage - the whole dashboard config is:
+//
+//   strategy:
+//     type: custom:heating-rooms
+//   title: Heating
+//
+// Options (all optional, inside the strategy key):
+//   domain: tado_x_matter_pro   # integration domain the room devices belong to
+//   title: Heating              # view title fallback is never needed; rooms name themselves
+//
+// If a room's schedule helper does not exist yet (the room follows
+// schedule.<room name> by convention), the strategy creates it once, as the
+// admin who opens the dashboard: server-side Home Assistant offers no way to
+// create helpers, the websocket API is the only path. Until it exists the
+// room behaves as with an empty schedule (eco everywhere), so nothing heats
+// wrongly in between.
+
+const DEFAULT_DOMAIN = "tado_x_matter_pro";
+
+// translation keys of the room device's entities, as the integration sets them
+const KEY_CLIMATE_COMFORT = "comfort_temperature";
+const KEY_NUMBER_ECO = "eco_temperature";
+const KEY_BUTTON_RESUME = "resume";
+const KEY_SENSOR_MODE = "mode";
+
+// Creations in flight: generate() runs again on every registry change, and two
+// overlapping runs must not create the same helper twice.
+const creating = new Set();
+
+function slugifyPath(text) {
+  // url-safe path segment; collisions are deduplicated by the caller
+  const slug = String(text || "")
+    .normalize("NFKD")
+    .replace(/ß/g, "ss")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return slug || "room";
+}
+
+function deviceIsRoom(device, domain) {
+  const ids = device.identifiers || [];
+  return ids.some((pair) => pair[0] === domain) && device.model === "Room";
+}
+
+function roomEntities(hass, device) {
+  return Object.values(hass.entities || {}).filter((e) => e.device_id === device.id);
+}
+
+function byKey(entities, key) {
+  return entities.find((e) => e.translation_key === key);
+}
+
+function roomTitle(hass, device) {
+  const area = device.area_id && hass.areas ? hass.areas[device.area_id] : null;
+  return (
+    (area && area.name) ||
+    device.name_by_user ||
+    device.name ||
+    "Room"
+  );
+}
+
+async function ensureSchedule(hass, entityId, name) {
+  // Create the missing schedule helper and rename it to the exact entity id
+  // the room follows. Both calls need admin; failures are non-fatal: the room
+  // simply keeps following an empty plan.
+  if (!entityId || creating.has(entityId) || !hass.user || !hass.user.is_admin) return;
+  creating.add(entityId);
+  try {
+    const item = await hass.callWS({
+      type: "schedule/create",
+      name,
+      icon: "mdi:thermostat-lines",
+    });
+    const createdId = `schedule.${item.id}`;
+    if (createdId !== entityId) {
+      try {
+        await hass.callWS({
+          type: "config/entity_registry/update",
+          entity_id: createdId,
+          new_entity_id: entityId,
+        });
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn("heating-rooms: schedule created but not renamed", createdId, entityId, err);
+      }
+    }
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn("heating-rooms: could not create schedule", entityId, err);
+  } finally {
+    creating.delete(entityId);
+  }
+}
+
+function entitiesCard(entities, climateEntityId) {
+  // Everything the room device offers, minus the climate (its own card) and
+  // buttons (the resume button sits in the editor's header).
+  const rows = entities
+    .filter((e) => e.entity_id !== climateEntityId && !e.entity_id.startsWith("button."))
+    .filter((e) => /^(sensor|binary_sensor|number|switch|select)\./.test(e.entity_id))
+    .map((e) => e.entity_id)
+    .sort();
+  if (!rows.length) return null;
+  return { type: "entities", title: "Controls", entities: rows.map((entity) => ({ entity })) };
+}
+
+async function buildView(hass, device, entities, usedPaths) {
+  const climate = entities.find((e) => e.entity_id.startsWith("climate."));
+  if (!climate) return null;
+  const title = roomTitle(hass, device);
+  const state = hass.states[climate.entity_id];
+  const scheduleId = state && state.attributes ? state.attributes.schedule : null;
+  const scheduleExists = scheduleId && hass.states[scheduleId];
+
+  if (scheduleId && !scheduleExists) {
+    // fire and forget: the registry change after creation regenerates the dashboard
+    ensureSchedule(hass, scheduleId, title);
+  }
+
+  const eco = byKey(entities, KEY_NUMBER_ECO);
+  const resume = byKey(entities, KEY_BUTTON_RESUME);
+  const mode = byKey(entities, KEY_SENSOR_MODE);
+
+  const editor = {
+    type: "custom:heating-schedule-editor",
+    title: `${title} schedule`,
+  };
+  if (scheduleId) editor.schedule = scheduleId;
+  if (eco) editor.eco_entity = eco.entity_id;
+  if (resume) editor.resume_button = resume.entity_id;
+  editor.climate = climate.entity_id;
+  if (mode) editor.mode_sensor = mode.entity_id;
+
+  const cards = [
+    { type: "thermostat", entity: climate.entity_id, name: title },
+  ];
+  const entCard = entitiesCard(entities, climate.entity_id);
+  if (entCard) cards.push(entCard);
+
+  let path = slugifyPath(title);
+  for (let i = 2; usedPaths.has(path); i += 1) path = `${slugifyPath(title)}_${i}`;
+  usedPaths.add(path);
+
+  return {
+    title,
+    path,
+    icon: "mdi:radiator",
+    type: "sections",
+    sections: [
+      { type: "grid", cards: [editor] },
+      { type: "grid", cards },
+    ],
+  };
+}
+
+function emptyView(domain) {
+  return {
+    title: "Heating",
+    path: "heating",
+    type: "sections",
+    sections: [
+      {
+        type: "grid",
+        cards: [
+          {
+            type: "markdown",
+            content:
+              "No heating rooms yet. Once a thermostat is commissioned over Matter, " +
+              `${domain} provisions its room and it appears here as a tab.`,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+class HeatingRoomsDashboardStrategy extends HTMLElement {
+  static get registryDependencies() {
+    return ["entities", "devices", "areas"];
+  }
+
+  static shouldRegenerate(_config, oldHass, newHass) {
+    if (
+      ["entities", "devices", "areas"].some((key) => oldHass[key] !== newHass[key])
+    ) {
+      return true;
+    }
+    // the schedule attribute of a room climate appears after the backend
+    // reloads, without any registry change - and a freshly created schedule
+    // entity is a state change only
+    for (const entityId of Object.keys(newHass.states)) {
+      if (!entityId.startsWith("climate.")) continue;
+      const before = oldHass.states[entityId];
+      const after = newHass.states[entityId];
+      if (!before || !after) continue;
+      const a = before.attributes && before.attributes.schedule;
+      const b = after.attributes && after.attributes.schedule;
+      if (a !== b) return true;
+    }
+    return false;
+  }
+
+  static async generate(config, hass) {
+    const domain = (config && config.domain) || DEFAULT_DOMAIN;
+    const devices = Object.values(hass.devices || {}).filter((d) => deviceIsRoom(d, domain));
+    if (!devices.length) {
+      return { views: [emptyView(domain)] };
+    }
+    devices.sort((a, b) => roomTitle(hass, a).localeCompare(roomTitle(hass, b)));
+    const usedPaths = new Set();
+    const views = [];
+    for (const device of devices) {
+      const entities = roomEntities(hass, device);
+      // eslint-disable-next-line no-await-in-loop
+      const view = await buildView(hass, device, entities, usedPaths);
+      if (view) views.push(view);
+    }
+    if (!views.length) return { views: [emptyView(domain)] };
+    return { views };
+  }
+}
+
+customElements.define("ll-strategy-dashboard-heating-rooms", HeatingRoomsDashboardStrategy);
