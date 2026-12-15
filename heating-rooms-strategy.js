@@ -167,7 +167,8 @@ async function buildView(hass, device, entities, usedPaths) {
   return {
     title,
     path,
-    icon: "mdi:radiator",
+    // no icon: in the tab bar an icon replaces the title text, and identical
+    // radiator icons on every room would be useless for navigation
     type: "sections",
     sections: [
       { type: "grid", cards: [editor] },
