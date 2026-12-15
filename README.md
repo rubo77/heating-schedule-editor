@@ -56,6 +56,18 @@ title: Heating
 | option | required | description |
 |---|---|---|
 | `domain` | no | integration domain of the room devices, default `tado_x_matter_pro` |
+| `overview_title` | no | tab title of the overview start page, default `Overview` |
+
+The dashboard opens on an overview start page, tado-style: quick actions for
+all rooms (switch off, resume schedule, heat to the max - wired to the
+integration's services) above a grid of room tiles. A tile shows the room's
+humidity badge, the current temperature large, its name and icon, and what it
+is doing; the background color follows the setpoint on a cold-to-hot scale
+like tado's home screen, and switched-off rooms stay grey. Tapping a tile
+navigates to the room's tab. The tile texts follow the Home Assistant
+language, English and German. The humidity badge appears when the room
+climate exposes `current_humidity`, which tado-x-matter-pro does from the
+mean of its thermostats' humidity sensors.
 
 Each tab gets a semantic icon from the room name, German and English keywords:
 floor heating a heating coil, pet rooms a paw, bedrooms a bed, living rooms a
@@ -79,11 +91,12 @@ convention; pinning a different helper in the room's settings always wins.
 
 ## Installation
 
-1. Copy `heating-schedule-editor.js` (and `heating-rooms-strategy.js` if you
-   want the generated dashboard) to your `www` folder in the HA config
-   (or use HACS once/if published there).
+1. Copy `heating-schedule-editor.js` to your `www` folder in the HA config.
+   For the generated dashboard also copy `heating-rooms-strategy.js` and
+   `heating-rooms-overview.js` (or use HACS once/if published there).
 2. Add them as Lovelace resources:
-   `/local/heating-schedule-editor.js` and `/local/heating-rooms-strategy.js`
+   `/local/heating-schedule-editor.js`, `/local/heating-rooms-strategy.js` and
+   `/local/heating-rooms-overview.js`
    (type: module). Appending `?v=N` and bumping N on updates avoids browser
    cache trouble.
 3. Use it in a dashboard:
