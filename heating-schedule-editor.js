@@ -32,6 +32,36 @@ function fmtTime(min) {
   return String(Math.floor(min/60)).padStart(2,"0") + ":" + String(min%60).padStart(2,"0");
 }
 
+// HTML time inputs cannot represent 24:00 (the spec caps them at 23:59 and
+// browsers empty or clamp the field), so the dialog uses plain text inputs
+// parsed here. End of day is written as 24:00, allowed for the end only.
+function parseTimeInput(str, isEnd) {
+  const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mm = Number(m[2]);
+  if (mm > 59) return null;
+  if (h === 24 && mm === 0 && isEnd) return 1440;
+  if (h > 23) return null;
+  return h * 60 + mm;
+}
+
+// copied day blocks, shared across card instances so a day can be copied
+// in one room and pasted in another
+let dayClipboard = null;
+
+const COPY_SVG = '<svg viewBox="0 0 24 24"><path d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/></svg>';
+const PASTE_SVG = '<svg viewBox="0 0 24 24"><path d="M19,20H5V4H7V7H17V4H19M12,2A1,1 0 0,1 13,3A1,1 0 0,1 12,4A1,1 0 0,1 11,3A1,1 0 0,1 12,2M19,2H14.82C14.4,0.84 13.3,0 12,0C10.7,0 9.6,0.84 9.18,2H5A2,2 0 0,0 3,4V20A2,2 0 0,0 5,22H19A2,2 0 0,0 21,20V4A2,2 0 0,0 19,2Z"/></svg>';
+
+function copyBlocks(blocks) {
+  return blocks.map((b) => ({
+    from: b.from,
+    to: b.to,
+    temperature: b.temperature,
+    other: JSON.parse(JSON.stringify(b.other || {})),
+  }));
+}
+
 class HeatingScheduleEditor extends HTMLElement {
   setConfig(config) {
     if (!config.schedule) throw new Error("schedule is missing in the card config");
@@ -51,6 +81,12 @@ class HeatingScheduleEditor extends HTMLElement {
           .day-name { font-weight:500; }
           .add-btn { color: var(--primary-color); cursor:pointer; font-size: 0.85em; border:none; background:none; padding:2px 4px; }
           .add-btn:hover { text-decoration: underline; }
+          .copypaste { display:flex; gap:4px; margin-top:3px; }
+          .cp-btn { width:24px; height:24px; padding:3px; border:none; background:transparent; cursor:pointer; opacity:0.55; border-radius:5px; color:var(--primary-text-color,#fff); }
+          .cp-btn:hover { opacity:1; background:rgba(128,128,128,0.25); }
+          .cp-btn.flash-ok { color:#69c36a; opacity:1; }
+          .cp-btn.flash-err { color:#ff6b6b; opacity:1; }
+          .cp-btn svg { width:100%; height:100%; display:block; fill:currentColor; }
           .bar { position:relative; height:26px; margin-top:6px; background: var(--divider-color,#3a3a3a); border-radius:5px; overflow:hidden; }
           .block { position:absolute; top:0; height:100%; cursor:pointer; display:flex; align-items:center; justify-content:center;
                    font-size:0.8em; color:#fff; background:#2e7d82; border-right:1px solid rgba(0,0,0,0.35); box-sizing:border-box; min-width:2px; }
@@ -203,6 +239,39 @@ class HeatingScheduleEditor extends HTMLElement {
         bar.appendChild(g);
       }
       div.appendChild(bar);
+
+      // tado-style copy/paste: copy takes the whole day, paste replaces the
+      // whole target day. The clipboard is shared across cards, so a day can
+      // travel between rooms.
+      const cpRow = document.createElement("div");
+      cpRow.className = "copypaste";
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "cp-btn";
+      copyBtn.innerHTML = COPY_SVG;
+      copyBtn.title = "Copy this day";
+      copyBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        dayClipboard = copyBlocks(blocks);
+        copyBtn.classList.add("flash-ok");
+        setTimeout(() => copyBtn.classList.remove("flash-ok"), 1200);
+      });
+      const pasteBtn = document.createElement("button");
+      pasteBtn.className = "cp-btn";
+      pasteBtn.innerHTML = PASTE_SVG;
+      pasteBtn.title = "Paste the copied day here (replaces this day)";
+      pasteBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (!dayClipboard) {
+          pasteBtn.classList.add("flash-err");
+          setTimeout(() => pasteBtn.classList.remove("flash-err"), 1200);
+          return;
+        }
+        pasteBtn.classList.add("flash-ok");
+        this._pasteDay(day);
+      });
+      cpRow.appendChild(copyBtn);
+      cpRow.appendChild(pasteBtn);
+      div.appendChild(cpRow);
 
       const list = document.createElement("div");
       list.className = "blocklist";
@@ -432,9 +501,9 @@ class HeatingScheduleEditor extends HTMLElement {
       <div class="dlg">
         <h3>${isNew ? "Add time block" : "Edit time block"} - ${DAY_LABELS[day]}</h3>
         <label>Start</label>
-        <input type="time" class="in-from" value="${fmtTime(b.from)}">
-        <label>End</label>
-        <input type="time" class="in-to" value="${fmtTime(b.to)}">
+        <input type="text" inputmode="decimal" maxlength="5" class="in-from" value="${fmtTime(b.from)}">
+        <label>End (24:00 = end of day)</label>
+        <input type="text" inputmode="decimal" maxlength="5" class="in-to" value="${fmtTime(b.to)}">
         <label>Temperature in °C (empty = room comfort temperature)</label>
         <input type="number" class="in-temp" step="0.5" min="5" max="30" placeholder="comfort" value="${b.temperature !== null ? b.temperature : ""}">
         <div class="hint">Note: blocks must not overlap.</div>
@@ -463,8 +532,9 @@ class HeatingScheduleEditor extends HTMLElement {
       const tempv = backdrop.querySelector(".in-temp").value;
       const err = backdrop.querySelector(".err");
       if (!fv || !tv) { err.textContent = "Please fill in start and end."; return; }
-      const fp = fv.split(":").map(Number), tp = tv.split(":").map(Number);
-      let from = fp[0]*60 + fp[1], to = tp[0]*60 + tp[1];
+      const from = parseTimeInput(fv, false);
+      let to = parseTimeInput(tv, true);
+      if (from === null || to === null) { err.textContent = "Use hh:mm - end may be 24:00 for end of day."; return; }
       if (to === 0 && from > 0) to = 1440;
       if (from >= to) { err.textContent = "End must be after start (24:00 = end of day)."; return; }
       const nb = {
@@ -515,18 +585,24 @@ class HeatingScheduleEditor extends HTMLElement {
     await this._write(day, this._serialize(blocks), errEl, backdrop);
   }
 
+  async _pasteDay(day) {
+    // paste replaces the whole day, so the copied blocks cannot overlap
+    // anything; their own validity was proven when they were copied
+    await this._write(day, this._serialize(copyBlocks(dayClipboard)), null, null);
+  }
+
   async _write(day, dayBlocks, errEl, backdrop) {
     const payload = {type:"schedule/update", schedule_id: this._item.id, name: this._item.name};
     for (const d of DAYS) payload[d] = d === day ? dayBlocks : this._serialize(this._blocksOf(d));
     if (this._item.icon) payload.icon = this._item.icon;
     try {
       await this._hass.connection.sendMessagePromise(payload);
-      backdrop.remove();
+      if (backdrop) backdrop.remove();
       this._loaded = false;
       await this._load();
     } catch (e) {
       console.error("[HEATING-SCHEDULE] save failed", e);
-      errEl.textContent = "Save failed: " + (e.message || e);
+      if (errEl) errEl.textContent = "Save failed: " + (e.message || e);
     }
   }
 

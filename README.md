@@ -17,6 +17,9 @@ but works with any schedule helper that stores values in per-block
   and labeled with their temperature
 - Click a block: edit start/end time and temperature, or delete it
 - "Add time block" per day adds a new block
+- Copy/paste per day, tado-style: copy takes the whole day, paste replaces
+  the target day. The clipboard is shared across cards, so a day can be
+  copied in one room and pasted into another
 - Gaps between blocks render as dimmed eco segments with the room's
   eco temperature; clicking a gap pre-fills the dialog with the gap
   times so you can fill it in one step
@@ -105,7 +108,9 @@ HA schedule helpers support a custom `data` mapping per time block.
 The card reads and writes the helper through the websocket API
 (`schedule/list` / `schedule/update`), always sending full week arrays
 since that is what the API expects. Times are handled as minutes since
-midnight; end of day is written as `24:00:00`.
+midnight; end of day is written as `24:00:00`. The edit dialog uses validated
+text inputs because HTML time inputs cannot represent 24:00 (the spec caps
+them at 23:59).
 
 ## Manual override with a timer
 
