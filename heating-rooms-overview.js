@@ -158,7 +158,7 @@ class HeatingRoomsOverview extends HTMLElement {
         .power { position: absolute; top: 14px; right: 14px; --mdc-icon-size: 42px; opacity: 0.35; }
         .temp { font-size: 44px; font-weight: 300; line-height: 1.1; margin-top: 26px; }
         .deg { font-size: 22px; vertical-align: super; }
-        .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; }
+        .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
         .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }
         .status { font-size: 12.5px; opacity: 0.85; margin-top: 2px; }
       </style>
