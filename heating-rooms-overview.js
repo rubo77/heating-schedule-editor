@@ -113,6 +113,7 @@ class HeatingRoomsOverview extends HTMLElement {
         const current = attrs.current_temperature;
         const humidity = attrs.current_humidity;
         const color = tileColor(isOff ? null : attrs.temperature);
+        const tempText = fmtTemp(current);
         const icon = room.icon || "mdi:radiator";
         const humBadge =
           humidity !== null && humidity !== undefined
@@ -125,7 +126,7 @@ class HeatingRoomsOverview extends HTMLElement {
           <div class="tile" data-entity="${room.entity}" style="background:${color}">
             ${humBadge}
             ${power}
-            <div class="temp">${fmtTemp(current)}<span class="deg">°</span></div>
+            <div class="temp">${tempText}${tempText ? '<span class="deg">°</span>' : ""}</div>
             <div class="roomname"><ha-icon class="roomicon" icon="${icon}"></ha-icon>${room.name || attrs.friendly_name || room.entity}</div>
             <div class="status">${this._statusLine(stateObj, t)}</div>
           </div>`;
