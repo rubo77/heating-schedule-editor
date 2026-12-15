@@ -134,7 +134,7 @@ class HeatingRoomsOverview extends HTMLElement {
 
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block; padding: 16px 0 0 16px; }
         .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
         .action {
           display: flex; align-items: center; gap: 10px; padding: 12px 14px;
