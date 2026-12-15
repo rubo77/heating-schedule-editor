@@ -35,6 +35,84 @@ const KEY_SENSOR_MODE = "mode";
 // overlapping runs must not create the same helper twice.
 const creating = new Set();
 
+// Tab icons by room name, German and English keywords. Each rule lists its
+// icons in preference order; the variants exist so that two rooms of the same
+// kind still get distinguishable icons before true duplicates happen.
+const ICON_RULES = [
+  [/fussboden|fußboden|\bfb\b|floor/, ["mdi:heating-coil"]],
+  [
+    /hamster|haustier|\bpet|hund|dog|katze|\bcat|meerschwein|guinea|maus|mouse|ratte|\brat|vogel|bird|kaninchen|rabbit|hase|bunny|schildkr|turtle|fisch|fish|nager|rodent|\btier/,
+    ["mdi:paw", "mdi:paw-outline", "mdi:dog", "mdi:cat", "mdi:rabbit", "mdi:dog-side", "mdi:rodent"],
+  ],
+  [/schlaf|bed/, ["mdi:bed", "mdi:bed-double", "mdi:bed-single", "mdi:bed-king", "mdi:bed-queen", "mdi:bed-outline", "mdi:bed-empty"]],
+  [/wohn|living|lounge|sofa/, ["mdi:sofa", "mdi:sofa-single", "mdi:sofa-outline"]],
+  [/wintergarten|greenhouse|conservatory|gewachshaus|gewächshaus/, ["mdi:greenhouse", "mdi:flower", "mdi:flower-outline"]],
+  [/bad|bath|dusch|shower|\bwc\b|toilet/, ["mdi:shower", "mdi:bathtub", "mdi:shower-head", "mdi:toilet"]],
+  [/k[uü]ch|kuech|koch|kitchen/, ["mdi:silverware-fork-knife", "mdi:stove", "mdi:pot-steam", "mdi:fridge"]],
+  [/kind|kid|child|baby/, ["mdi:teddy-bear", "mdi:human-child", "mdi:baby-carriage"]],
+  [/arbeit|office|b[uü]ro|buero|study/, ["mdi:desk", "mdi:office-building", "mdi:laptop", "mdi:chair-rolling"]],
+  [/garage/, ["mdi:garage", "mdi:garage-open"]],
+  [/dach|attic|loft/, ["mdi:home-roof"]],
+  [/keller|basement|cellar/, ["mdi:stairs-down", "mdi:stairs", "mdi:stairs-up"]],
+  [/fitness|gym/, ["mdi:dumbbell"]],
+  [/biblio|b[uü]cher|buecher|library/, ["mdi:bookshelf"]],
+  [/pool|schwimm/, ["mdi:pool"]],
+  [/tv|fernseh|media/, ["mdi:television"]],
+  [/flur|hallway|corridor|diele/, ["mdi:door-closed"]],
+  [/ankleide|wardrobe|kleider/, ["mdi:wardrobe", "mdi:wardrobe-outline"]],
+];
+
+// heating-themed fallback icons for rooms no rule matches; the hash-based
+// walking below keeps their assignment stable across reloads
+const ICON_POOL = [
+  "mdi:radiator",
+  "mdi:heat-pump",
+  "mdi:heat-pump-outline",
+  "mdi:heat-wave",
+  "mdi:water-boiler",
+  "mdi:thermometer-lines",
+  "mdi:thermostat",
+  "mdi:hvac",
+  "mdi:fireplace",
+  "mdi:fire",
+  "mdi:thermometer",
+  "mdi:water-pump",
+  "mdi:fan",
+];
+
+function hashString(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+// Assign each room an icon: the first unused icon of its matching rule, else a
+// fallback icon nothing else uses. Duplicates only happen once every candidate
+// is taken; the assignment is stable because the walk starts at a hash of the
+// device id instead of a random position.
+function assignIcons(rooms) {
+  const used = new Map(); // icon -> count
+  for (const room of rooms) {
+    const lower = room.title.toLowerCase();
+    const rule = ICON_RULES.find(([re]) => re.test(lower));
+    // rule icons in preference order first, then the fallback pool rotated by
+    // a hash of the device id - stable across reloads, spread across the pool
+    const start = hashString(room.device.id) % ICON_POOL.length;
+    const poolOrdered = ICON_POOL.slice(start).concat(ICON_POOL.slice(0, start));
+    const candidates = (rule ? rule[1] : []).concat(poolOrdered);
+    const icon = candidates.find((cand) => !used.has(cand)) || candidates[0];
+    used.set(icon, (used.get(icon) || 0) + 1);
+    room.icon = icon;
+  }
+  // number duplicated icons in their tab titles, the first one included -
+  // Lovelace cannot badge tab icons, so the number rides in the title
+  for (const room of rooms) {
+    if ((used.get(room.icon) || 0) < 2) continue;
+    const same = rooms.filter((r) => r.icon === room.icon);
+    room.displayTitle = `${room.title} ${same.indexOf(room) + 1}`;
+  }
+}
+
 function slugifyPath(text) {
   // url-safe path segment; collisions are deduplicated by the caller
   const slug = String(text || "")
@@ -118,7 +196,8 @@ function entitiesCard(entities, climateEntityId) {
   return { type: "entities", title: "Controls", entities: rows.map((entity) => ({ entity })) };
 }
 
-async function buildView(hass, device, entities, usedPaths) {
+function roomRecord(hass, device) {
+  const entities = roomEntities(hass, device);
   const climate = entities.find((e) => e.entity_id.startsWith("climate."));
   if (!climate) return null;
   const state = hass.states[climate.entity_id];
@@ -126,6 +205,11 @@ async function buildView(hass, device, entities, usedPaths) {
   // (its name is the translated device type, and two rooms can share an area)
   const title =
     (state && state.attributes && state.attributes.room) || roomTitle(hass, device);
+  return { device, entities, climate, state, title, displayTitle: title, icon: null };
+}
+
+async function buildView(hass, room, usedPaths) {
+  const { entities, climate, state, title } = room;
   const scheduleId = state && state.attributes ? state.attributes.schedule : null;
   const scheduleExists = scheduleId && hass.states[scheduleId];
 
@@ -171,10 +255,12 @@ async function buildView(hass, device, entities, usedPaths) {
   usedPaths.add(path);
 
   return {
-    title,
+    // the tab shows icon and title side by side; the display title carries
+    // the duplicate number when two rooms ended up with the same icon
+    title: room.displayTitle,
     path,
-    // no icon: in the tab bar an icon replaces the title text, and identical
-    // radiator icons on every room would be useless for navigation
+    icon: room.icon,
+    show_icon_and_title: true,
     type: "sections",
     sections: [
       { type: "grid", cards: [editor] },
@@ -240,12 +326,15 @@ class HeatingRoomsDashboardStrategy extends HTMLElement {
       return { views: [emptyView(domain)] };
     }
     devices.sort((a, b) => roomTitle(hass, a).localeCompare(roomTitle(hass, b)));
+    const rooms = devices.map((d) => roomRecord(hass, d)).filter(Boolean);
+    if (!rooms.length) return { views: [emptyView(domain)] };
+    rooms.sort((a, b) => a.title.localeCompare(b.title));
+    assignIcons(rooms);
     const usedPaths = new Set();
     const views = [];
-    for (const device of devices) {
-      const entities = roomEntities(hass, device);
+    for (const room of rooms) {
       // eslint-disable-next-line no-await-in-loop
-      const view = await buildView(hass, device, entities, usedPaths);
+      const view = await buildView(hass, room, usedPaths);
       if (view) views.push(view);
     }
     if (!views.length) return { views: [emptyView(domain)] };
