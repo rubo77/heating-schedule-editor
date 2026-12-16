@@ -30,6 +30,22 @@ function tempLabel(t) {
   return String(t) + "°";
 }
 
+// a block's semantic target rides in data.preset (off, eco, comfort, boost);
+// a temperature of 0 is the legacy spelling of off
+const PRESETS = ["off", "eco", "comfort", "boost"];
+
+function blockPreset(b) {
+  const p = b.other && b.other.preset;
+  if (PRESETS.includes(p)) return p;
+  return b.temperature === TEMP_OFF ? "off" : null;
+}
+
+function blockLabel(b) {
+  const p = blockPreset(b);
+  if (p) return p;
+  return tempLabel(b.temperature);
+}
+
 function toMin(hhmmss) {
   const p = String(hhmmss).split(":").map(Number);
   return p[0] * 60 + (p[1] || 0);
@@ -106,6 +122,8 @@ class HeatingScheduleEditor extends HTMLElement {
           .block:hover { filter:brightness(1.25); }
           .block.warm { background:#b26a00; }
           .block.off { background:rgba(110,125,135,0.55); }
+          .block.eco { background:#235a5e; }
+          .block.boost { background:#c23a00; }
           .gap { position:absolute; top:0; height:100%; cursor:pointer; background:rgba(128,128,128,0.22); display:flex; align-items:center; justify-content:center; font-size:0.75em; color:rgba(255,255,255,0.45); box-sizing:border-box; }
           .gap:hover { background:rgba(128,128,128,0.4); color:rgba(255,255,255,0.8); }
           .blocklist { margin-top:6px; display:none; }
@@ -223,11 +241,12 @@ class HeatingScheduleEditor extends HTMLElement {
       bar.className = "bar";
       for (const b of blocks) {
         const seg = document.createElement("div");
-        seg.className = "block" + (b.temperature === TEMP_OFF ? " off" : b.temperature !== null && b.temperature >= 19 ? " warm" : "");
+        const pr = blockPreset(b);
+        seg.className = "block" + (pr === "off" ? " off" : pr === "eco" ? " eco" : pr === "boost" ? " boost" : b.temperature !== null && b.temperature >= 19 ? " warm" : "");
         seg.style.left = (b.from / 1440 * 100) + "%";
         seg.style.width = ((b.to - b.from) / 1440 * 100) + "%";
-        seg.textContent = b.temperature !== null && (b.to - b.from) >= 120 ? tempLabel(b.temperature) : "";
-        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + " | " + (b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature + "°C" : tempLabel(b.temperature));
+        seg.textContent = (b.temperature !== null || pr) && (b.to - b.from) >= 120 ? blockLabel(b) : "";
+        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + " | " + (pr ? pr : b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature + "°C" : tempLabel(b.temperature));
         seg.addEventListener("click", () => this._openDialog(day, b));
         bar.appendChild(seg);
       }
@@ -313,7 +332,7 @@ class HeatingScheduleEditor extends HTMLElement {
         lbl.textContent = fmtTime(b.from) + " - " + fmtTime(b.to);
         const temp = document.createElement("span");
         temp.className = "bl-temp";
-        temp.textContent = tempLabel(b.temperature);
+        temp.textContent = blockLabel(b);
         row.appendChild(lbl); row.appendChild(temp);
         row.addEventListener("click", () => this._openDialog(day, b));
         list.appendChild(row);
@@ -528,6 +547,11 @@ class HeatingScheduleEditor extends HTMLElement {
         .dlg .del { background:#8c2424; color:#fff; flex:0.7; }
         .err { color:#ff6b6b; font-size:0.85em; margin-top:8px; min-height:1em; }
         .hint { font-size:0.8em; opacity:0.6; margin-top:2px; }
+        .preset-row { display:flex; gap:6px; margin-top:8px; }
+        .preset-btn { flex:1; display:flex; flex-direction:column; align-items:center; gap:1px; padding:6px 2px 4px; border-radius:7px; border:1px solid var(--divider-color,#555); background:transparent; color:inherit; cursor:pointer; font-size:0.72em; }
+        .preset-btn:hover { filter:brightness(1.3); }
+        .preset-btn.active { background:var(--primary-color,#03a9f4); color:#fff; border-color:transparent; }
+        .preset-btn ha-icon { --mdc-icon-size:18px; }
       </style>
       <div class="dlg">
         <h3>${isNew ? "Add time block" : "Edit time block"} - ${DAY_LABELS[day]}</h3>
@@ -536,7 +560,13 @@ class HeatingScheduleEditor extends HTMLElement {
         <label>End (24:00 = end of day)</label>
         <input type="text" inputmode="decimal" maxlength="5" class="in-to" value="${fmtTime(b.to)}">
         <label>Temperature in °C (empty = comfort, 0 = off)</label>
-        <input type="number" class="in-temp" step="0.5" min="${TEMP_OFF}" max="${TEMP_MAX}" placeholder="comfort" value="${b.temperature !== null ? b.temperature : ""}">
+        <input type="number" class="in-temp" step="0.5" min="${TEMP_OFF}" max="${TEMP_MAX}" placeholder="comfort" value="${b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature : ""}">
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-preset="off"><ha-icon icon="mdi:power"></ha-icon>off</button>
+          <button type="button" class="preset-btn" data-preset="eco"><ha-icon icon="mdi:leaf"></ha-icon>eco</button>
+          <button type="button" class="preset-btn" data-preset="comfort"><ha-icon icon="mdi:sofa"></ha-icon>comfort</button>
+          <button type="button" class="preset-btn" data-preset="boost"><ha-icon icon="mdi:rocket-launch"></ha-icon>boost</button>
+        </div>
         <div class="hint">Pushing an edge into a neighbour shortens it.</div>
         <div class="err"></div>
         <div class="row">
@@ -563,6 +593,7 @@ class HeatingScheduleEditor extends HTMLElement {
     const tempIn = backdrop.querySelector(".in-temp");
     let lastTemp = tempIn.value === "" ? null : parseFloat(tempIn.value);
     tempIn.addEventListener("input", () => {
+      presetBtns.forEach(x => x.classList.remove("active"));
       let v = parseFloat(tempIn.value);
       if (tempIn.value !== "" && !Number.isNaN(v) && lastTemp !== null
           && v > TEMP_OFF && v < TEMP_MIN && Math.abs(Math.abs(v - lastTemp) - 0.5) < 1e-9) {
@@ -570,6 +601,26 @@ class HeatingScheduleEditor extends HTMLElement {
         v = parseFloat(tempIn.value);
       }
       lastTemp = tempIn.value === "" || Number.isNaN(v) ? null : v;
+    });
+    // the preset buttons are an alternative to the input: clicking one clears
+    // the field, typing in the field clears the choice (see the listener above)
+    const presetBtns = [...backdrop.querySelectorAll(".preset-btn")];
+    const initialPreset = PRESETS.includes(b.other && b.other.preset) ? b.other.preset
+      : b.temperature === TEMP_OFF ? "off" : null;
+    if (initialPreset) {
+      const btn = presetBtns.find(x => x.dataset.preset === initialPreset);
+      if (btn) btn.classList.add("active");
+    }
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const was = btn.classList.contains("active");
+        presetBtns.forEach(x => x.classList.remove("active"));
+        if (!was) {
+          btn.classList.add("active");
+          tempIn.value = "";
+          lastTemp = null;
+        }
+      });
     });
     backdrop.querySelector(".save").addEventListener("click", () => {
       const fv = backdrop.querySelector(".in-from").value;
@@ -582,18 +633,27 @@ class HeatingScheduleEditor extends HTMLElement {
       if (from === null || to === null) { err.textContent = "Use hh:mm - end may be 24:00 for end of day."; return; }
       if (to === 0 && from > 0) to = 1440;
       if (from >= to) { err.textContent = "End must be after start (24:00 = end of day)."; return; }
+      const presetBtn = backdrop.querySelector(".preset-btn.active");
+      const preset = presetBtn ? presetBtn.dataset.preset : null;
       let temperature = null;
-      if (tempv !== "") {
+      if (!preset && tempv !== "") {
         temperature = Math.round(parseFloat(tempv.replace(",","."))*2)/2;
         if (!(temperature === TEMP_OFF || (temperature >= TEMP_MIN && temperature <= TEMP_MAX))) {
           err.textContent = "Temperature must be 0 (off) or between " + TEMP_MIN + " and " + TEMP_MAX + ".";
           return;
         }
       }
+      const other = Object.assign({}, b.other);
+      if (preset) other.preset = preset;
+      else delete other.preset;
+      if (!preset && temperature === TEMP_OFF) {  // a typed or stepped zero spells off
+        temperature = null;
+        other.preset = "off";
+      }
       const nb = {
         from, to,
         temperature,
-        other: b.other || {},
+        other,
       };
       this._saveBlock(day, b, nb, isNew, backdrop, err);
     });

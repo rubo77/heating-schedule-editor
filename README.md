@@ -48,9 +48,17 @@ And on a phone in portrait:
   15 minutes to 12 hours, "next" for until the next plan change, or the
   open-ended position. The room returns to the schedule by itself.
   While a hold runs, the row shows its end time and remaining time
-- Overlap validation, writes through the standard
-  `schedule/update` websocket API - the integration consuming the
-  schedule does not care who edited it
+- Pushing a block edge into its neighbour shortens the neighbour
+  instead of erroring, tado-style; a block the edit completely covers
+  is dropped. Only a block spanning the whole edit still errors
+- Blocks can carry a preset instead of a temperature: off, eco,
+  comfort or boost (the icons tado-x-matter-pro uses, which resolves
+  them semantically - an eco block follows the eco temperature when it
+  changes, and off switches the room off for the block). Stepping the
+  temperature down at the minimum jumps to off, tado-style; typed
+  values outside 5-30 are rejected instead of reaching the schedule
+- Writes through the standard `schedule/update` websocket API - the
+  integration consuming the schedule does not care who edited it
 - Empty temperature field means "use the room comfort temperature"
 - Vanilla JS, no build step, works fully offline
 
