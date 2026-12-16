@@ -17,6 +17,18 @@
 // attributes target, next_change and override_until.
 const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const DAY_LABELS = {monday:"Monday",tuesday:"Tuesday",wednesday:"Wednesday",thursday:"Thursday",friday:"Friday",saturday:"Saturday",sunday:"Sunday"};
+// tado X thermostats physically cover 5..30 °C; min/max attributes on a
+// number input do not stop typed values, so the dialogs validate explicitly
+const TEMP_MIN = 5, TEMP_MAX = 30;
+// a block temperature of 0 means "off" (tado style): stepping down at the
+// minimum lands there, and txmp reads it as the room being off for the block
+const TEMP_OFF = 0;
+
+function tempLabel(t) {
+  if (t === null) return "comfort";
+  if (t === TEMP_OFF) return "off";
+  return String(t) + "°";
+}
 
 function toMin(hhmmss) {
   const p = String(hhmmss).split(":").map(Number);
@@ -93,6 +105,7 @@ class HeatingScheduleEditor extends HTMLElement {
                    font-size:0.8em; color:#fff; background:#2e7d82; border-right:1px solid rgba(0,0,0,0.35); box-sizing:border-box; min-width:2px; }
           .block:hover { filter:brightness(1.25); }
           .block.warm { background:#b26a00; }
+          .block.off { background:rgba(110,125,135,0.55); }
           .gap { position:absolute; top:0; height:100%; cursor:pointer; background:rgba(128,128,128,0.22); display:flex; align-items:center; justify-content:center; font-size:0.75em; color:rgba(255,255,255,0.45); box-sizing:border-box; }
           .gap:hover { background:rgba(128,128,128,0.4); color:rgba(255,255,255,0.8); }
           .blocklist { margin-top:6px; display:none; }
@@ -210,11 +223,11 @@ class HeatingScheduleEditor extends HTMLElement {
       bar.className = "bar";
       for (const b of blocks) {
         const seg = document.createElement("div");
-        seg.className = "block" + (b.temperature !== null && b.temperature >= 19 ? " warm" : "");
+        seg.className = "block" + (b.temperature === TEMP_OFF ? " off" : b.temperature !== null && b.temperature >= 19 ? " warm" : "");
         seg.style.left = (b.from / 1440 * 100) + "%";
         seg.style.width = ((b.to - b.from) / 1440 * 100) + "%";
-        seg.textContent = b.temperature !== null && (b.to - b.from) >= 120 ? String(b.temperature) + "°" : "";
-        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + (b.temperature !== null ? " | " + b.temperature + "°C" : " | comfort");
+        seg.textContent = b.temperature !== null && (b.to - b.from) >= 120 ? tempLabel(b.temperature) : "";
+        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + " | " + (b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature + "°C" : tempLabel(b.temperature));
         seg.addEventListener("click", () => this._openDialog(day, b));
         bar.appendChild(seg);
       }
@@ -300,7 +313,7 @@ class HeatingScheduleEditor extends HTMLElement {
         lbl.textContent = fmtTime(b.from) + " - " + fmtTime(b.to);
         const temp = document.createElement("span");
         temp.className = "bl-temp";
-        temp.textContent = b.temperature !== null ? String(b.temperature) + "°" : "comfort";
+        temp.textContent = tempLabel(b.temperature);
         row.appendChild(lbl); row.appendChild(temp);
         row.addEventListener("click", () => this._openDialog(day, b));
         list.appendChild(row);
@@ -430,7 +443,7 @@ class HeatingScheduleEditor extends HTMLElement {
       <div class="dlg">
         <h3>Manual temperature</h3>
         <label>Temperature in \u00b0C</label>
-        <input type="number" class="ovr-temp" step="0.5" min="5" max="30" value="${curTemp}">
+        <input type="number" class="ovr-temp" step="0.5" min="${TEMP_MIN}" max="${TEMP_MAX}" value="${curTemp}">
         <div class="ovr-dur"></div>
         <div class="ovr-dur-sub"></div>
         <input type="range" class="ovr-slider" min="0" max="${STEPS.length - 1}" step="1" value="${presetIdx}">
@@ -478,7 +491,7 @@ class HeatingScheduleEditor extends HTMLElement {
     backdrop.querySelector(".save").addEventListener("click", async () => {
       const err = backdrop.querySelector(".err");
       const temp = parseFloat(backdrop.querySelector(".ovr-temp").value);
-      if (!(temp >= 5 && temp <= 30)) { err.textContent = "Temperature must be between 5 and 30."; return; }
+      if (!(temp >= TEMP_MIN && temp <= TEMP_MAX)) { err.textContent = "Temperature must be between " + TEMP_MIN + " and " + TEMP_MAX + "."; return; }
       const mins = STEPS[Number(slider.value)];
       const data = {
         entity_id: this._config.climate,
@@ -522,9 +535,9 @@ class HeatingScheduleEditor extends HTMLElement {
         <input type="text" inputmode="decimal" maxlength="5" class="in-from" value="${fmtTime(b.from)}">
         <label>End (24:00 = end of day)</label>
         <input type="text" inputmode="decimal" maxlength="5" class="in-to" value="${fmtTime(b.to)}">
-        <label>Temperature in °C (empty = room comfort temperature)</label>
-        <input type="number" class="in-temp" step="0.5" min="5" max="30" placeholder="comfort" value="${b.temperature !== null ? b.temperature : ""}">
-        <div class="hint">Note: blocks must not overlap.</div>
+        <label>Temperature in °C (empty = comfort, 0 = off)</label>
+        <input type="number" class="in-temp" step="0.5" min="${TEMP_OFF}" max="${TEMP_MAX}" placeholder="comfort" value="${b.temperature !== null ? b.temperature : ""}">
+        <div class="hint">Pushing an edge into a neighbour shortens it.</div>
         <div class="err"></div>
         <div class="row">
           ${isNew ? "" : '<button class="del">Delete</button>'}
@@ -544,6 +557,20 @@ class HeatingScheduleEditor extends HTMLElement {
     backdrop.querySelector(".cancel").addEventListener("click", () => backdrop.remove());
     backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) backdrop.remove(); });
     if (!isNew) backdrop.querySelector(".del").addEventListener("click", () => this._deleteBlock(day, b, backdrop));
+    // tado-style off: stepping down at the minimum jumps to 0 (off), stepping
+    // up from off jumps back to the minimum. Only exact half-degree steps
+    // snap, typed values are left alone for the save-time validation.
+    const tempIn = backdrop.querySelector(".in-temp");
+    let lastTemp = tempIn.value === "" ? null : parseFloat(tempIn.value);
+    tempIn.addEventListener("input", () => {
+      let v = parseFloat(tempIn.value);
+      if (tempIn.value !== "" && !Number.isNaN(v) && lastTemp !== null
+          && v > TEMP_OFF && v < TEMP_MIN && Math.abs(Math.abs(v - lastTemp) - 0.5) < 1e-9) {
+        tempIn.value = v < lastTemp ? String(TEMP_OFF) : String(TEMP_MIN);
+        v = parseFloat(tempIn.value);
+      }
+      lastTemp = tempIn.value === "" || Number.isNaN(v) ? null : v;
+    });
     backdrop.querySelector(".save").addEventListener("click", () => {
       const fv = backdrop.querySelector(".in-from").value;
       const tv = backdrop.querySelector(".in-to").value;
@@ -555,9 +582,17 @@ class HeatingScheduleEditor extends HTMLElement {
       if (from === null || to === null) { err.textContent = "Use hh:mm - end may be 24:00 for end of day."; return; }
       if (to === 0 && from > 0) to = 1440;
       if (from >= to) { err.textContent = "End must be after start (24:00 = end of day)."; return; }
+      let temperature = null;
+      if (tempv !== "") {
+        temperature = Math.round(parseFloat(tempv.replace(",","."))*2)/2;
+        if (!(temperature === TEMP_OFF || (temperature >= TEMP_MIN && temperature <= TEMP_MAX))) {
+          err.textContent = "Temperature must be 0 (off) or between " + TEMP_MIN + " and " + TEMP_MAX + ".";
+          return;
+        }
+      }
       const nb = {
         from, to,
-        temperature: tempv === "" ? null : Math.round(parseFloat(tempv.replace(",","."))*2)/2,
+        temperature,
         other: b.other || {},
       };
       this._saveBlock(day, b, nb, isNew, backdrop, err);
@@ -588,13 +623,23 @@ class HeatingScheduleEditor extends HTMLElement {
 
   async _saveBlock(day, oldB, newB, isNew, backdrop, errEl) {
     const blocks = this._blocksOf(day).filter(x => !(x.from === oldB.from && x.to === oldB.to));
-    if (isNew || !oldB || (newB.from !== oldB.from || newB.to !== oldB.to || newB.temperature !== oldB.temperature)) {
-      if (!(newB.from === oldB.from && newB.to === oldB.to && isNew === false)) blocks.push(newB);
-      else blocks.push(newB);
+    // tado-style: an edge pushed into its neighbour shortens that neighbour
+    // instead of erroring, and a block the edit completely covers is dropped.
+    // Only a block spanning the whole edited block cannot yield; that one
+    // still errors in the validation below. Trims only ever shrink blocks,
+    // so they cannot create overlaps of their own.
+    const drop = [];
+    for (const o of blocks) {
+      if (o.from < newB.from && o.to > newB.to) continue;
+      if (o.from >= newB.from && o.to <= newB.to) { drop.push(o); continue; }
+      if (o.from < newB.from && o.to > newB.from) o.to = newB.from;
+      else if (o.from < newB.to && o.to > newB.to) o.from = newB.to;
     }
-    const invalid = this._validate(blocks);
+    const kept = blocks.filter(o => !drop.includes(o));
+    kept.push(newB);
+    const invalid = this._validate(kept);
     if (invalid) { errEl.textContent = invalid; return; }
-    await this._write(day, this._serialize(blocks), errEl, backdrop);
+    await this._write(day, this._serialize(kept), errEl, backdrop);
   }
 
   async _deleteBlock(day, b, backdrop) {
