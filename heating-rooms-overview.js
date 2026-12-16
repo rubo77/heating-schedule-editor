@@ -24,6 +24,18 @@ const TEXTS = {
     heating_to: "Heating to",
     set_to: "Set to",
     offline: "Connection lost",
+    comfort: "Comfort",
+    modes: {
+      schedule: "Schedule",
+      eco: "Eco",
+      manual: "Manual",
+      timed: "Timed",
+      boost: "Boost",
+      window: "Window",
+      waiting: "Waiting",
+      off: "Off",
+      frost: "Frost protection",
+    },
   },
   de: {
     off_all: "Ausschalten",
@@ -34,6 +46,18 @@ const TEXTS = {
     heating_to: "Heizt auf",
     set_to: "Eingestellt auf",
     offline: "Verbindung verloren",
+    comfort: "Komfort",
+    modes: {
+      schedule: "Zeitplan",
+      eco: "Eco",
+      manual: "Manuell",
+      timed: "Befristet",
+      boost: "Boost",
+      window: "Fenster",
+      waiting: "Wartet",
+      off: "Aus",
+      frost: "Frostschutz",
+    },
   },
 };
 
@@ -92,13 +116,30 @@ class HeatingRoomsOverview extends HTMLElement {
     return TEXTS[lang] || TEXTS.en;
   }
 
+  // The status names where the target comes from: the engine's mode, in the
+  // integration's own words. Only a manual setting says "set to"; everything else
+  // names its source. A fire icon says the room is actually calling for heat.
   _statusLine(stateObj, t) {
     if (!stateObj) return "";
-    const target = stateObj.attributes.temperature;
+    const attrs = stateObj.attributes;
+    const target = attrs.temperature;
     const degree = target !== null && target !== undefined ? ` ${fmtTemp(target)}°` : "";
-    if (stateObj.state === "off") return t.off;
-    if (stateObj.attributes.hvac_action === "heating") return `${t.heating_to}${degree}`;
-    return `${t.set_to}${degree}`;
+    const fire =
+      attrs.hvac_action === "heating" ? '<ha-icon class="fire" icon="mdi:fire"></ha-icon>' : "";
+    const mode = attrs.mode;
+    const preset = attrs.preset_mode;
+    if (stateObj.state === "off" || mode === "off") return `${fire}${t.modes.off}`;
+    if (!mode) {
+      // a backend older than the mode attribute: the legacy generic lines
+      if (attrs.hvac_action === "heating") return `${t.heating_to}${degree}`;
+      return `${t.set_to}${degree}`;
+    }
+    if (mode === "window" || mode === "waiting") return `${fire}${t.modes[mode]}`;
+    const held = mode === "manual" || mode === "timed";
+    if (held && (!preset || preset === "none")) return `${fire}${t.set_to}${degree}`;
+    const key = held ? preset : mode;
+    const label = key === "comfort" ? t.comfort : t.modes[key] || t.modes.schedule;
+    return `${fire}${label}:${degree}`;
   }
 
   _render() {
@@ -190,6 +231,7 @@ class HeatingRoomsOverview extends HTMLElement {
         }
         .offline { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
         .offline ha-icon { --mdc-icon-size: 15px; }
+        .fire { --mdc-icon-size: 15px; vertical-align: -2px; margin-right: 2px; }
         .deg { font-size: 22px; vertical-align: super; }
         .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
         .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }

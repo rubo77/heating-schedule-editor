@@ -91,7 +91,13 @@ humidity badge, the current temperature large, its name and icon, and what it
 is doing; the background color follows the setpoint on a cold-to-hot scale
 like tado's home screen, and switched-off rooms stay grey. Tapping a tile
 navigates to the room's tab. The tile texts follow the Home Assistant
-language, English and German. The humidity badge appears when the room
+language, English and German. The status line names where the target comes
+from, in the integration's own mode words: "Schedule: 16°" for a block,
+"Eco: 13°" outside blocks or for an eco preset hold, "Komfort" for a comfort
+hold, "Boost", "Fenster", "Frostschutz" - and only a true manual setting says
+"Set to". A fire icon marks rooms actually calling for heat; off rooms say
+"Off" even when the plan itself switched them off, which older versions of
+the integration misreported as auto. The humidity badge appears when the room
 climate exposes `current_humidity`, which tado-x-matter-pro does from the
 mean of its thermostats' humidity sensors. Two transient states are visible
 instead of pretending everything is fine: while no temperature has ever
