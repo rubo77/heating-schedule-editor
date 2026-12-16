@@ -23,6 +23,7 @@ const TEXTS = {
     off: "Off",
     heating_to: "Heating to",
     set_to: "Set to",
+    offline: "Connection lost",
   },
   de: {
     off_all: "Ausschalten",
@@ -32,6 +33,7 @@ const TEXTS = {
     off: "Aus",
     heating_to: "Heizt auf",
     set_to: "Eingestellt auf",
+    offline: "Verbindung verloren",
   },
 };
 
@@ -114,6 +116,18 @@ class HeatingRoomsOverview extends HTMLElement {
         const humidity = attrs.current_humidity;
         const color = tileColor(isOff ? null : attrs.temperature);
         const tempText = fmtTemp(current);
+        // Never loaded beats lost contact: while the mesh warms up after a restart the
+        // thermostats are unavailable too, and that must not flash a false alarm.
+        const offline =
+          tempText !== "" &&
+          Array.isArray(attrs.unavailable_thermostats) &&
+          attrs.unavailable_thermostats.length > 0;
+        const tempHtml = tempText
+          ? `${tempText}<span class="deg">°</span>`
+          : '<div class="loading" aria-hidden="true"><span></span><span></span><span></span></div>';
+        const status = offline
+          ? `<span class="offline"><ha-icon icon="mdi:signal-off"></ha-icon>${t.offline}</span>`
+          : this._statusLine(stateObj, t);
         const icon = room.icon || "mdi:radiator";
         const humBadge =
           humidity !== null && humidity !== undefined
@@ -126,9 +140,9 @@ class HeatingRoomsOverview extends HTMLElement {
           <div class="tile" data-entity="${room.entity}" style="background:${color}">
             ${humBadge}
             ${power}
-            <div class="temp">${tempText}${tempText ? '<span class="deg">°</span>' : ""}</div>
+            <div class="temp${offline ? " stale" : ""}">${tempHtml}</div>
             <div class="roomname"><ha-icon class="roomicon" icon="${icon}"></ha-icon>${room.name || attrs.friendly_name || room.entity}</div>
-            <div class="status">${this._statusLine(stateObj, t)}</div>
+            <div class="status">${status}</div>
           </div>`;
       })
       .join("");
@@ -158,6 +172,24 @@ class HeatingRoomsOverview extends HTMLElement {
         .hum ha-icon { --mdc-icon-size: 13px; }
         .power { position: absolute; top: 14px; right: 14px; --mdc-icon-size: 42px; opacity: 0.35; }
         .temp { font-size: 44px; font-weight: 300; line-height: 1.1; margin-top: 26px; }
+        .temp.stale { opacity: 0.55; }
+        .loading { display: inline-flex; gap: 9px; align-items: center; height: 48px; }
+        .loading span {
+          width: 10px; height: 10px; border-radius: 50%;
+          background: rgba(255, 255, 255, 0.8);
+          animation: tile-pulse 1.2s infinite ease-in-out;
+        }
+        .loading span:nth-child(2) { animation-delay: 0.2s; }
+        .loading span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes tile-pulse {
+          0%, 100% { opacity: 0.2; transform: scale(0.75); }
+          50% { opacity: 1; transform: scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .loading span { animation: none; opacity: 0.6; }
+        }
+        .offline { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+        .offline ha-icon { --mdc-icon-size: 15px; }
         .deg { font-size: 22px; vertical-align: super; }
         .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
         .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }

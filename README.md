@@ -11,6 +11,24 @@ but works with any schedule helper that stores values in per-block
 
 ![type:module](https://img.shields.io/badge/type-module-blue)
 
+## Screenshots
+
+The card editing a room's week schedule in production
+(desktop, one tab per room):
+
+![Week schedule editor in the Wohnzimmer room tab](docs/screenshots/real-wohnzimmer-desktop.png)
+
+The heating dashboard it is built for, at wide and compact desktop
+widths - the colored tiles reflect each room's schedule state:
+
+![Room overview, wide desktop](docs/screenshots/real-overview-wide.png)
+
+![Room overview, compact width](docs/screenshots/real-overview-compact.png)
+
+And on a phone in portrait:
+
+<img src="docs/screenshots/mobile-portrait-view0.png" width="390" alt="Heating overview, mobile portrait">
+
 ## Features
 
 - Week view Monday-Sunday with a 24h bar per day; blocks are colored
@@ -67,7 +85,12 @@ like tado's home screen, and switched-off rooms stay grey. Tapping a tile
 navigates to the room's tab. The tile texts follow the Home Assistant
 language, English and German. The humidity badge appears when the room
 climate exposes `current_humidity`, which tado-x-matter-pro does from the
-mean of its thermostats' humidity sensors.
+mean of its thermostats' humidity sensors. Two transient states are visible
+instead of pretending everything is fine: while no temperature has ever
+arrived (the mesh warming up after a restart) the tile shows pulsing loading
+dots, and when a thermostat has lost contact - tado-x-matter-pro reports it in
+the climate's `unavailable_thermostats` attribute - the tile keeps the last
+temperature but dims it and flags the lost connection in its status line.
 
 Each tab gets a semantic icon from the room name, German and English keywords:
 floor heating a heating coil, pet rooms a paw, bedrooms a bed, living rooms a
