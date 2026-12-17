@@ -24,6 +24,7 @@ const TEXTS = {
     heating_to: "Heating to",
     set_to: "Set to",
     offline: "Connection lost",
+    heating_now: "Currently heating",
     comfort: "Comfort",
     modes: {
       schedule: "Schedule",
@@ -46,6 +47,7 @@ const TEXTS = {
     heating_to: "Heizt auf",
     set_to: "Eingestellt auf",
     offline: "Verbindung verloren",
+    heating_now: "Heizt gerade",
     comfort: "Komfort",
     modes: {
       schedule: "Zeitplan",
@@ -125,7 +127,9 @@ class HeatingRoomsOverview extends HTMLElement {
     const target = attrs.temperature;
     const degree = target !== null && target !== undefined ? ` ${fmtTemp(target)}°` : "";
     const fire =
-      attrs.hvac_action === "heating" ? '<ha-icon class="fire" icon="mdi:fire"></ha-icon>' : "";
+      attrs.hvac_action === "heating"
+        ? `<span class="firewrap" title="${t.heating_now}"><ha-icon class="fire" icon="mdi:fire"></ha-icon></span>`
+        : "";
     const mode = attrs.mode;
     const preset = attrs.preset_mode;
     if (stateObj.state === "off" || mode === "off") return `${fire}${t.modes.off}`;
@@ -231,11 +235,15 @@ class HeatingRoomsOverview extends HTMLElement {
         }
         .offline { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
         .offline ha-icon { --mdc-icon-size: 15px; }
-        .fire { --mdc-icon-size: 15px; vertical-align: -2px; margin-right: 2px; }
+        .firewrap { display: inline-flex; flex: none; cursor: help; }
+        .fire { --mdc-icon-size: 15px; }
         .deg { font-size: 22px; vertical-align: super; }
         .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
         .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }
-        .status { font-size: 12.5px; opacity: 0.85; margin-top: 2px; }
+        .status {
+          display: flex; align-items: center; flex-wrap: wrap; column-gap: 3px;
+          font-size: 12.5px; opacity: 0.85; margin-top: 2px;
+        }
       </style>
       <div class="actions">
         <button class="action" data-action="off">
