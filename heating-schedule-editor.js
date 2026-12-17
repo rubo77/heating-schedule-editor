@@ -16,7 +16,101 @@
 // means: hold until the next plan change), and a mode sensor exposing the
 // attributes target, next_change and override_until.
 const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
-const DAY_LABELS = {monday:"Monday",tuesday:"Tuesday",wednesday:"Wednesday",thursday:"Thursday",friday:"Friday",saturday:"Saturday",sunday:"Sunday"};
+// all user-facing strings, English and German; the card follows hass.language
+const TEXTS = {
+  en: {
+    days: {monday:"Monday",tuesday:"Tuesday",wednesday:"Wednesday",thursday:"Thursday",friday:"Friday",saturday:"Saturday",sunday:"Sunday"},
+    presets: {off:"off",eco:"eco",comfort:"comfort",boost:"boost"},
+    add_block: "Add time block",
+    edit_block: "Edit time block",
+    copy_day: "Copy this day",
+    paste_all_title: "Apply the copied day to all days",
+    paste_title: "Paste the copied day here (replaces this day)",
+    confirm_paste_all: "Apply to all days?",
+    eco_gap_title: (deg) => deg ? `Eco ${deg}\u00b0C (no active block)` : "Eco (no active block)",
+    click_to_schedule: "click to schedule",
+    manual_until: (temp, hhmm) => `Manual ${temp}\u00b0 until ${hhmm}`,
+    left_tap_change: (rem) => `${rem} left - tap to change`,
+    manual_temp_x: (temp) => `Manual ${temp}\u00b0`,
+    until_next_change: (hhmm) => `until the next plan change at ${hhmm} - tap for a timer`,
+    tap_for_timer: "tap for a timer",
+    manual_temperature: "Manual temperature",
+    override_sub: "override the plan for a limited time",
+    temperature_label: "Temperature in \u00b0C",
+    override_hint: "After this time the room returns to the schedule by itself.",
+    cancel: "Cancel",
+    activate: "Activate",
+    save: "Save",
+    delete: "Delete",
+    until_resume: "until you resume the schedule",
+    next_in: (dur) => `next ${dur}`,
+    until_next_change_at: (hhmm) => `until the next plan change at ${hhmm}`,
+    until_next_change_bare: "until the next plan change",
+    until_hhmm: (hhmm) => `until ${hhmm}`,
+    temp_between: (lo, hi) => `Temperature must be between ${lo} and ${hi}.`,
+    failed: "Failed: ",
+    start: "Start",
+    end_label: "End (24:00 = end of day)",
+    temp_input_label: "Temperature in \u00b0C (empty = comfort, 0 = off)",
+    comfort_placeholder: "comfort",
+    edge_hint: "Pushing an edge into a neighbour shortens it.",
+    fill_start_end: "Please fill in start and end.",
+    use_hhmm: "Use hh:mm - end may be 24:00 for end of day.",
+    end_after_start: "End must be after start (24:00 = end of day).",
+    temp_zero_or_between: (lo, hi) => `Temperature must be 0 (off) or between ${lo} and ${hi}.`,
+    block_ends_before: (t) => `Block ${t} ends before it starts.`,
+    blocks_overlap: (t) => `Blocks overlap at ${t}.`,
+    save_failed: "Save failed: ",
+  },
+  de: {
+    days: {monday:"Montag",tuesday:"Dienstag",wednesday:"Mittwoch",thursday:"Donnerstag",friday:"Freitag",saturday:"Samstag",sunday:"Sonntag"},
+    presets: {off:"aus",eco:"eco",comfort:"komfort",boost:"boost"},
+    add_block: "Zeitblock hinzuf\u00fcgen",
+    edit_block: "Zeitblock bearbeiten",
+    copy_day: "Diesen Tag kopieren",
+    paste_all_title: "Kopierten Tag auf alle Tage anwenden",
+    paste_title: "Kopierten Tag hier einf\u00fcgen (ersetzt diesen Tag)",
+    confirm_paste_all: "F\u00fcr alle Tage \u00fcbernehmen?",
+    eco_gap_title: (deg) => deg ? `Eco ${deg}\u00b0C (kein aktiver Block)` : "Eco (kein aktiver Block)",
+    click_to_schedule: "klicken zum Planen",
+    manual_until: (temp, hhmm) => `Manuell ${temp}\u00b0 bis ${hhmm}`,
+    left_tap_change: (rem) => `noch ${rem} - tippen zum \u00c4ndern`,
+    manual_temp_x: (temp) => `Manuell ${temp}\u00b0`,
+    until_next_change: (hhmm) => `bis zur n\u00e4chsten Plan\u00e4nderung um ${hhmm} - tippen f\u00fcr Timer`,
+    tap_for_timer: "tippen f\u00fcr Timer",
+    manual_temperature: "Manuelle Temperatur",
+    override_sub: "Plan f\u00fcr begrenzte Zeit \u00fcbersteuern",
+    temperature_label: "Temperatur in \u00b0C",
+    override_hint: "Nach dieser Zeit kehrt der Raum von selbst zum Zeitplan zur\u00fcck.",
+    cancel: "Abbrechen",
+    activate: "Aktivieren",
+    save: "Speichern",
+    delete: "L\u00f6schen",
+    until_resume: "bis du den Zeitplan fortsetzt",
+    next_in: (dur) => `Wechsel in ${dur}`,
+    until_next_change_at: (hhmm) => `bis zur n\u00e4chsten Plan\u00e4nderung um ${hhmm}`,
+    until_next_change_bare: "bis zur n\u00e4chsten Plan\u00e4nderung",
+    until_hhmm: (hhmm) => `bis ${hhmm}`,
+    temp_between: (lo, hi) => `Temperatur muss zwischen ${lo} und ${hi} liegen.`,
+    failed: "Fehler: ",
+    start: "Start",
+    end_label: "Ende (24:00 = Tagesende)",
+    temp_input_label: "Temperatur in \u00b0C (leer = Komfort, 0 = aus)",
+    comfort_placeholder: "Komfort",
+    edge_hint: "Eine Kante in den Nachbarn schieben k\u00fcrzt diesen.",
+    fill_start_end: "Bitte Start und Ende ausf\u00fcllen.",
+    use_hhmm: "hh:mm verwenden - Ende darf 24:00 f\u00fcr Tagesende sein.",
+    end_after_start: "Ende muss nach dem Start liegen (24:00 = Tagesende).",
+    temp_zero_or_between: (lo, hi) => `Temperatur muss 0 (aus) oder zwischen ${lo} und ${hi} liegen.`,
+    block_ends_before: (t) => `Block ${t} endet vor seinem Start.`,
+    blocks_overlap: (t) => `Bl\u00f6cke \u00fcberschneiden sich um ${t}.`,
+    save_failed: "Speichern fehlgeschlagen: ",
+  },
+};
+// label helpers take the language because they run outside the card too
+function langOf(hass) {
+  return TEXTS[(hass && hass.language)] ? hass.language : "en";
+}
 // tado X thermostats physically cover 5..30 °C; min/max attributes on a
 // number input do not stop typed values, so the dialogs validate explicitly
 const TEMP_MIN = 5, TEMP_MAX = 30;
@@ -24,9 +118,9 @@ const TEMP_MIN = 5, TEMP_MAX = 30;
 // minimum lands there, and txmp reads it as the room being off for the block
 const TEMP_OFF = 0;
 
-function tempLabel(t) {
-  if (t === null) return "comfort";
-  if (t === TEMP_OFF) return "off";
+function tempLabel(t, presets) {
+  if (t === null) return presets.comfort;
+  if (t === TEMP_OFF) return presets.off;
   return String(t) + "°";
 }
 
@@ -40,10 +134,10 @@ function blockPreset(b) {
   return b.temperature === TEMP_OFF ? "off" : null;
 }
 
-function blockLabel(b) {
+function blockLabel(b, presets) {
   const p = blockPreset(b);
-  if (p) return p;
-  return tempLabel(b.temperature);
+  if (p) return presets[p];
+  return tempLabel(b.temperature, presets);
 }
 
 function toMin(hhmmss) {
@@ -169,6 +263,10 @@ class HeatingScheduleEditor extends HTMLElement {
 
   connectedCallback() { if (this._hass && !this._loaded) this._load(); }
 
+  _t() {
+    return TEXTS[langOf(this._hass)];
+  }
+
   async _load() {
     if (!this._hass) return;
     try {
@@ -218,6 +316,7 @@ class HeatingScheduleEditor extends HTMLElement {
 
   _render() {
     if (!this._root) return;
+    const t = this._t();
     const title = this._config.title || "";
     this._root.querySelector(".card-title").textContent = title;
     const week = this._root.querySelector(".week");
@@ -228,10 +327,10 @@ class HeatingScheduleEditor extends HTMLElement {
       div.className = "day" + (blocks.length ? " open" : "");
       const head = document.createElement("div");
       head.className = "day-head";
-      head.innerHTML = '<span class="day-name">' + DAY_LABELS[day] + '</span>';
+      head.innerHTML = '<span class="day-name">' + t.days[day] + '</span>';
       const addBtn = document.createElement("button");
       addBtn.className = "add-btn";
-      addBtn.textContent = "Add time block";
+      addBtn.textContent = t.add_block;
       addBtn.addEventListener("click", (ev) => { ev.stopPropagation(); this._openDialog(day, null); });
       head.appendChild(addBtn);
       head.addEventListener("click", () => div.classList.toggle("open"));
@@ -245,15 +344,15 @@ class HeatingScheduleEditor extends HTMLElement {
         seg.className = "block" + (pr === "off" ? " off" : pr === "eco" ? " eco" : pr === "boost" ? " boost" : b.temperature !== null && b.temperature >= 19 ? " warm" : "");
         seg.style.left = (b.from / 1440 * 100) + "%";
         seg.style.width = ((b.to - b.from) / 1440 * 100) + "%";
-        seg.textContent = (b.temperature !== null || pr) && (b.to - b.from) >= 120 ? blockLabel(b) : "";
-        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + " | " + (pr ? pr : b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature + "°C" : tempLabel(b.temperature));
+        seg.textContent = (b.temperature !== null || pr) && (b.to - b.from) >= 120 ? blockLabel(b, t.presets) : "";
+        seg.title = fmtTime(b.from) + " - " + fmtTime(b.to) + " | " + (pr ? t.presets[pr] : b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature + "°C" : tempLabel(b.temperature, t.presets));
         seg.addEventListener("click", () => this._openDialog(day, b));
         bar.appendChild(seg);
       }
       // gaps shown as dimmed eco segments (tado style); clicking one creates a block
       const ecoSt = this._config.eco_entity && this._hass ? this._hass.states[this._config.eco_entity] : null;
       const ecoLbl = ecoSt ? String(parseFloat(ecoSt.state)) + "°" : "Eco";
-      const ecoTitle = ecoSt ? "Eco " + parseFloat(ecoSt.state) + "°C (no active block)" : "Eco (no active block)";
+      const ecoTitle = t.eco_gap_title(ecoSt ? parseFloat(ecoSt.state) : null);
       const gaps = [];
       let cursor = 0;
       for (const b of blocks) {
@@ -267,7 +366,7 @@ class HeatingScheduleEditor extends HTMLElement {
         g.style.left = (gf / 1440 * 100) + "%";
         g.style.width = ((gt - gf) / 1440 * 100) + "%";
         g.textContent = (gt - gf) >= 150 ? ecoLbl : "";
-        g.title = fmtTime(gf) + " - " + fmtTime(gt) + " | " + ecoTitle + " - click to schedule";
+        g.title = fmtTime(gf) + " - " + fmtTime(gt) + " | " + ecoTitle + " - " + t.click_to_schedule;
         g.addEventListener("click", () => this._openDialog(day, null, {from: gf, to: gt}));
         bar.appendChild(g);
       }
@@ -281,7 +380,7 @@ class HeatingScheduleEditor extends HTMLElement {
       const copyBtn = document.createElement("button");
       copyBtn.className = "cp-btn";
       copyBtn.innerHTML = COPY_SVG;
-      copyBtn.title = "Copy this day";
+      copyBtn.title = t.copy_day;
       copyBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         dayClipboard = { day, blocks: copyBlocks(blocks) };
@@ -299,8 +398,8 @@ class HeatingScheduleEditor extends HTMLElement {
         const src = dayClipboard && dayClipboard.day === day;
         pasteBtn.innerHTML = src ? PASTE_ALL_SVG : PASTE_SVG;
         pasteBtn.title = src
-          ? "Apply the copied day to all days"
-          : "Paste the copied day here (replaces this day)";
+          ? t.paste_all_title
+          : t.paste_title;
       };
       morph();
       pasteBtn.addEventListener("click", (ev) => {
@@ -311,7 +410,7 @@ class HeatingScheduleEditor extends HTMLElement {
           return;
         }
         if (dayClipboard.day === day) {
-          if (!window.confirm("F\u00fcr alle Tage \u00fcbernehmen?")) return;
+          if (!window.confirm(t.confirm_paste_all)) return;
           pasteBtn.classList.add("flash-ok");
           this._pasteAllDays();
           return;
@@ -332,7 +431,7 @@ class HeatingScheduleEditor extends HTMLElement {
         lbl.textContent = fmtTime(b.from) + " - " + fmtTime(b.to);
         const temp = document.createElement("span");
         temp.className = "bl-temp";
-        temp.textContent = blockLabel(b);
+        temp.textContent = blockLabel(b, t.presets);
         row.appendChild(lbl); row.appendChild(temp);
         row.addEventListener("click", () => this._openDialog(day, b));
         list.appendChild(row);
@@ -352,6 +451,7 @@ class HeatingScheduleEditor extends HTMLElement {
   _renderOverride() {
     const row = this._root && this._root.querySelector(".ovr-row");
     if (!row) return;
+    const t = this._t();
     if (!this._config.climate || !this._hass) { row.innerHTML = ""; return; }
     const modeId = this._modeSensorId();
     const mode = modeId ? this._hass.states[modeId] : null;
@@ -365,16 +465,16 @@ class HeatingScheduleEditor extends HTMLElement {
       const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
       const mins = Math.max(0, Math.round((end.getTime() - Date.now()) / 60000));
       const rem = mins >= 60 ? Math.floor(mins/60) + "h " + (mins%60) + "m" : mins + "m";
-      main = "Manual " + temp + "\u00b0 until " + hhmm;
-      sub = rem + " left - tap to change";
+      main = t.manual_until(temp, hhmm);
+      sub = t.left_tap_change(rem);
     } else if (state === "manual") {
       const nc = mode.attributes.next_change ? new Date(mode.attributes.next_change) : null;
       const hhmm = nc ? String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0") : "";
-      main = "Manual " + temp + "\u00b0";
-      sub = hhmm ? "until the next plan change at " + hhmm + " - tap for a timer" : "tap for a timer";
+      main = t.manual_temp_x(temp);
+      sub = hhmm ? t.until_next_change(hhmm) : t.tap_for_timer;
     } else {
-      main = "Manual temperature";
-      sub = "override the plan for a limited time";
+      main = t.manual_temperature;
+      sub = t.override_sub;
     }
     row.innerHTML = '<span class="ovr-icon">\u23f1</span><span class="ovr-text">' + main +
       '<div class="ovr-sub">' + sub + '</div></span><span class="ovr-edit">\u270e</span>';
@@ -386,6 +486,7 @@ class HeatingScheduleEditor extends HTMLElement {
 
   _openOverrideDialog() {
     if (!this._hass || !this._config.climate) return;
+    const t = this._t();
     // duration positions like the tado timer slider. "next" ends the hold at
     // the next plan change (no duration is sent), -1 is the open-ended hold:
     // sent as 7 days because the backend has no infinity, and a timed override
@@ -460,17 +561,17 @@ class HeatingScheduleEditor extends HTMLElement {
         .ovr-dur-sub { text-align:center; font-size:0.85em; opacity:0.65; margin-top:2px; min-height:1.2em; }
       </style>
       <div class="dlg">
-        <h3>Manual temperature</h3>
-        <label>Temperature in \u00b0C</label>
+        <h3>${t.manual_temperature}</h3>
+        <label>${t.temperature_label}</label>
         <input type="number" class="ovr-temp" step="0.5" min="${TEMP_MIN}" max="${TEMP_MAX}" value="${curTemp}">
         <div class="ovr-dur"></div>
         <div class="ovr-dur-sub"></div>
         <input type="range" class="ovr-slider" min="0" max="${STEPS.length - 1}" step="1" value="${presetIdx}">
-        <div class="hint">After this time the room returns to the schedule by itself.</div>
+        <div class="hint">${t.override_hint}</div>
         <div class="err"></div>
         <div class="row">
-          <button class="cancel">Cancel</button>
-          <button class="save">Activate</button>
+          <button class="cancel">${t.cancel}</button>
+          <button class="save">${t.activate}</button>
         </div>
       </div>`;
     const slider = backdrop.querySelector(".ovr-slider");
@@ -480,18 +581,19 @@ class HeatingScheduleEditor extends HTMLElement {
       const mins = STEPS[Number(slider.value)];
       durEl.textContent = fmtDur(mins);
       if (mins === -1) {
-        subEl.textContent = "until you resume the schedule";
+        subEl.textContent = t.until_resume;
       } else if (mins === "next") {
         const nc = mode && mode.attributes.next_change ? new Date(mode.attributes.next_change) : null;
         const hm = nc ? String(nc.getHours()).padStart(2,"0") + ":" + String(nc.getMinutes()).padStart(2,"0") : "";
-        durEl.textContent = ncMin !== null && ncMin >= 60
-          ? "next " + Math.floor(ncMin / 60) + "h" + (ncMin % 60 ? " " + (ncMin % 60) + "m" : "")
-          : "next " + (ncMin !== null ? ncMin + "m" : "");
-        subEl.textContent = nc ? "until the next plan change at " + hm : "until the next plan change";
+        const ndur = ncMin !== null && ncMin >= 60
+          ? Math.floor(ncMin / 60) + "h" + (ncMin % 60 ? " " + (ncMin % 60) + "m" : "")
+          : (ncMin !== null ? ncMin + "m" : "");
+        durEl.textContent = t.next_in(ndur);
+        subEl.textContent = nc ? t.until_next_change_at(hm) : t.until_next_change_bare;
       } else {
         const end = new Date(Date.now() + mins * 60000);
         const hhmm = String(end.getHours()).padStart(2,"0") + ":" + String(end.getMinutes()).padStart(2,"0");
-        subEl.textContent = "until " + hhmm;
+        subEl.textContent = t.until_hhmm(hhmm);
       }
     };
     slider.addEventListener("input", paint);
@@ -510,7 +612,7 @@ class HeatingScheduleEditor extends HTMLElement {
     backdrop.querySelector(".save").addEventListener("click", async () => {
       const err = backdrop.querySelector(".err");
       const temp = parseFloat(backdrop.querySelector(".ovr-temp").value);
-      if (!(temp >= TEMP_MIN && temp <= TEMP_MAX)) { err.textContent = "Temperature must be between " + TEMP_MIN + " and " + TEMP_MAX + "."; return; }
+      if (!(temp >= TEMP_MIN && temp <= TEMP_MAX)) { err.textContent = t.temp_between(TEMP_MIN, TEMP_MAX); return; }
       const mins = STEPS[Number(slider.value)];
       const data = {
         entity_id: this._config.climate,
@@ -523,12 +625,13 @@ class HeatingScheduleEditor extends HTMLElement {
         await this._hass.callService(svc[0], svc[1], data);
         backdrop.remove();
       } catch (e) {
-        err.textContent = "Failed: " + (e && e.message ? e.message : e);
+        err.textContent = t.failed + (e && e.message ? e.message : e);
       }
     });
   }
 
   _openDialog(day, block, prefill) {
+    const t = this._t();
     const isNew = !block;
     const b = block || Object.assign({from: 600, to: 720, temperature: null, other: {}}, prefill || {});
     const backdrop = document.createElement("div");
@@ -554,25 +657,25 @@ class HeatingScheduleEditor extends HTMLElement {
         .preset-btn ha-icon { --mdc-icon-size:18px; }
       </style>
       <div class="dlg">
-        <h3>${isNew ? "Add time block" : "Edit time block"} - ${DAY_LABELS[day]}</h3>
-        <label>Start</label>
+        <h3>${isNew ? t.add_block : t.edit_block} - ${t.days[day]}</h3>
+        <label>${t.start}</label>
         <input type="text" inputmode="decimal" maxlength="5" class="in-from" value="${fmtTime(b.from)}">
-        <label>End (24:00 = end of day)</label>
+        <label>${t.end_label}</label>
         <input type="text" inputmode="decimal" maxlength="5" class="in-to" value="${fmtTime(b.to)}">
-        <label>Temperature in °C (empty = comfort, 0 = off)</label>
-        <input type="number" class="in-temp" step="0.5" min="${TEMP_OFF}" max="${TEMP_MAX}" placeholder="comfort" value="${b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature : ""}">
+        <label>${t.temp_input_label}</label>
+        <input type="number" class="in-temp" step="0.5" min="${TEMP_OFF}" max="${TEMP_MAX}" placeholder="${t.comfort_placeholder}" value="${b.temperature !== null && b.temperature !== TEMP_OFF ? b.temperature : ""}">
         <div class="preset-row">
-          <button type="button" class="preset-btn" data-preset="off"><ha-icon icon="mdi:power"></ha-icon>off</button>
-          <button type="button" class="preset-btn" data-preset="eco"><ha-icon icon="mdi:leaf"></ha-icon>eco</button>
-          <button type="button" class="preset-btn" data-preset="comfort"><ha-icon icon="mdi:sofa"></ha-icon>comfort</button>
-          <button type="button" class="preset-btn" data-preset="boost"><ha-icon icon="mdi:rocket-launch"></ha-icon>boost</button>
+          <button type="button" class="preset-btn" data-preset="off"><ha-icon icon="mdi:power"></ha-icon>${t.presets.off}</button>
+          <button type="button" class="preset-btn" data-preset="eco"><ha-icon icon="mdi:leaf"></ha-icon>${t.presets.eco}</button>
+          <button type="button" class="preset-btn" data-preset="comfort"><ha-icon icon="mdi:sofa"></ha-icon>${t.presets.comfort}</button>
+          <button type="button" class="preset-btn" data-preset="boost"><ha-icon icon="mdi:rocket-launch"></ha-icon>${t.presets.boost}</button>
         </div>
-        <div class="hint">Pushing an edge into a neighbour shortens it.</div>
+        <div class="hint">${t.edge_hint}</div>
         <div class="err"></div>
         <div class="row">
-          ${isNew ? "" : '<button class="del">Delete</button>'}
-          <button class="cancel">Cancel</button>
-          <button class="save">Save</button>
+          ${isNew ? "" : '<button class="del">' + t.delete + '</button>'}
+          <button class="cancel">${t.cancel}</button>
+          <button class="save">${t.save}</button>
         </div>
       </div>`;
     const onKey = (ev) => {
@@ -627,19 +730,19 @@ class HeatingScheduleEditor extends HTMLElement {
       const tv = backdrop.querySelector(".in-to").value;
       const tempv = backdrop.querySelector(".in-temp").value;
       const err = backdrop.querySelector(".err");
-      if (!fv || !tv) { err.textContent = "Please fill in start and end."; return; }
+      if (!fv || !tv) { err.textContent = t.fill_start_end; return; }
       const from = parseTimeInput(fv, false);
       let to = parseTimeInput(tv, true);
-      if (from === null || to === null) { err.textContent = "Use hh:mm - end may be 24:00 for end of day."; return; }
+      if (from === null || to === null) { err.textContent = t.use_hhmm; return; }
       if (to === 0 && from > 0) to = 1440;
-      if (from >= to) { err.textContent = "End must be after start (24:00 = end of day)."; return; }
+      if (from >= to) { err.textContent = t.end_after_start; return; }
       const presetBtn = backdrop.querySelector(".preset-btn.active");
       const preset = presetBtn ? presetBtn.dataset.preset : null;
       let temperature = null;
       if (!preset && tempv !== "") {
         temperature = Math.round(parseFloat(tempv.replace(",","."))*2)/2;
         if (!(temperature === TEMP_OFF || (temperature >= TEMP_MIN && temperature <= TEMP_MAX))) {
-          err.textContent = "Temperature must be 0 (off) or between " + TEMP_MIN + " and " + TEMP_MAX + ".";
+          err.textContent = t.temp_zero_or_between(TEMP_MIN, TEMP_MAX);
           return;
         }
       }
@@ -675,8 +778,8 @@ class HeatingScheduleEditor extends HTMLElement {
   _validate(blocks) {
     const s = blocks.slice().sort((a,b) => a.from - b.from);
     for (let i = 0; i < s.length; i++) {
-      if (s[i].from >= s[i].to) return "Block " + fmtTime(s[i].from) + " ends before it starts.";
-      if (i > 0 && s[i].from < s[i-1].to) return "Blocks overlap at " + fmtTime(s[i].from) + ".";
+      if (s[i].from >= s[i].to) return this._t().block_ends_before(fmtTime(s[i].from));
+      if (i > 0 && s[i].from < s[i-1].to) return this._t().blocks_overlap(fmtTime(s[i].from));
     }
     return null;
   }
@@ -738,7 +841,7 @@ class HeatingScheduleEditor extends HTMLElement {
       await this._load();
     } catch (e) {
       console.error("[HEATING-SCHEDULE] save failed", e);
-      if (errEl) errEl.textContent = "Save failed: " + (e.message || e);
+      if (errEl) errEl.textContent = this._t().save_failed + (e.message || e);
     }
   }
 
