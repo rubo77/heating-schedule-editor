@@ -31,6 +31,8 @@ And on a phone in portrait:
 
 ## Features
 
+- Everything the user sees is localized, English and German, following the
+  Home Assistant language: weekdays, dialogs, validation errors, tooltips
 - Week view Monday-Sunday with a 24h bar per day; blocks are colored
   and labeled with their temperature
 - Click a block: edit start/end time and temperature, or delete it
