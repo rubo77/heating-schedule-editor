@@ -238,8 +238,10 @@ class HeatingRoomsOverview extends HTMLElement {
         .firewrap { display: inline-flex; flex: none; cursor: help; }
         .fire { --mdc-icon-size: 15px; }
         .deg { font-size: 22px; vertical-align: super; }
-        .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
-        .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }
+        /* the icon anchors to the first line: centered, it would slide between the
+           lines when a long room name wraps (flex-start + half the line-height offset) */
+        .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: flex-start; gap: 5px; overflow-wrap: break-word; min-width: 0; }
+        .roomicon { --mdc-icon-size: 16px; opacity: 0.8; flex: none; margin-top: 2px; }
         /* align to the first line, not the middle: when the text wraps, a
            centered icon would slide into no man's land between the lines */
         .status {
