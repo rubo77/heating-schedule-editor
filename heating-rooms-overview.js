@@ -240,8 +240,10 @@ class HeatingRoomsOverview extends HTMLElement {
         .deg { font-size: 22px; vertical-align: super; }
         .roomname { font-size: 15px; font-weight: 500; margin-top: 6px; display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; min-width: 0; }
         .roomicon { --mdc-icon-size: 16px; opacity: 0.8; }
+        /* align to the first line, not the middle: when the text wraps, a
+           centered icon would slide into no man's land between the lines */
         .status {
-          display: flex; align-items: center; flex-wrap: wrap; column-gap: 3px;
+          display: flex; align-items: flex-start; flex-wrap: wrap; column-gap: 3px;
           font-size: 12.5px; opacity: 0.85; margin-top: 2px;
         }
       </style>
