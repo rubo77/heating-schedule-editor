@@ -265,6 +265,21 @@ class HeatingRoomsOverview extends HTMLElement {
       </div>
       <div class="tiles">${tiles}</div>`;
 
+    // A single long word (Fussbodenheizung) cannot wrap at a space; shrinking
+    // the font until it fits beats clipping or a mid-word break. Names with
+    // spaces wrap onto two lines on purpose and stay full size. Measured per
+    // render, so every tile width and zoom level fits itself.
+    this.shadowRoot.querySelectorAll(".roomname").forEach((el) => {
+      if (el.textContent.trim().includes(" ")) return;
+      el.style.whiteSpace = "nowrap";
+      let size = 15;
+      while (el.scrollWidth > el.clientWidth && size > 10) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+      el.style.whiteSpace = "";
+    });
+
     this.shadowRoot.querySelectorAll(".tile").forEach((tile) => {
       tile.addEventListener("click", () => {
         const room = this._rooms.find((r) => r.entity === tile.dataset.entity);
