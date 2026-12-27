@@ -100,6 +100,15 @@ function fmtTemp(value) {
   return String(Math.round(value * 10) / 10).replace(".", ",");
 }
 
+// Absolute humidity in g/m³ from temperature and relative humidity (Magnus).
+// Typical rooms sit between 5 and 15 g/m³.
+function absHumidity(temperature, humidity) {
+  if (temperature === null || temperature === undefined) return null;
+  if (humidity === null || humidity === undefined) return null;
+  const sat = 6.112 * Math.exp((17.62 * temperature) / (243.12 + temperature));
+  return (216.7 * sat * (humidity / 100)) / (273.15 + temperature);
+}
+
 class HeatingRoomsOverview extends HTMLElement {
   setConfig(config) {
     this._config = config || {};
@@ -178,12 +187,16 @@ class HeatingRoomsOverview extends HTMLElement {
           humidity !== null && humidity !== undefined
             ? `<span class="hum"><ha-icon icon="mdi:water-percent"></ha-icon>${Math.round(humidity)}%</span>`
             : "";
+        const abs = absHumidity(current, humidity);
+        const absBadge =
+          abs !== null ? `<span class="abshum">${fmtTemp(Math.round(abs * 10) / 10)} g/m³</span>` : "";
         const power = isOff
           ? '<ha-icon class="power" icon="mdi:power"></ha-icon>'
           : "";
         return `
           <div class="tile" data-entity="${room.entity}" style="background:${color}">
             ${humBadge}
+            ${absBadge}
             ${power}
             <div class="temp${offline ? " stale" : ""}">${tempHtml}</div>
             <div class="roomname"><ha-icon class="roomicon" icon="${icon}"></ha-icon>${room.name || attrs.friendly_name || room.entity}</div>
@@ -215,7 +228,12 @@ class HeatingRoomsOverview extends HTMLElement {
           display: inline-flex; align-items: center; gap: 3px;
         }
         .hum ha-icon { --mdc-icon-size: 13px; }
-        .power { position: absolute; top: 14px; right: 14px; --mdc-icon-size: 42px; opacity: 0.35; }
+        .abshum {
+          position: absolute; top: 10px; right: 10px; font-size: 11px; opacity: 0.8;
+          background: rgba(0, 0, 0, 0.25); border-radius: 10px; padding: 2px 7px;
+        }
+        /* below the absolute-humidity badge, not overlapping it */
+        .power { position: absolute; top: 36px; right: 14px; --mdc-icon-size: 42px; opacity: 0.35; }
         .temp { font-size: 44px; font-weight: 300; line-height: 1.1; margin-top: 26px; }
         .temp.stale { opacity: 0.55; }
         .loading { display: inline-flex; gap: 9px; align-items: center; height: 48px; }
